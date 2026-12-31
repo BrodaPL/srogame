@@ -21,6 +21,8 @@ import { createTutorialReadState } from '../../../../../src/app/tutorial/tutoria
 import { BotProposal } from '../../bot-v2-types.js';
 import { createDefaultBotMemoryV2 } from '../../bot-v2-memory.js';
 import { buildBotWorldSnapshot } from '../../snapshot/build-bot-world-snapshot.js';
+import { LiveQueueBotExecutor } from '../../execution/bot-executor.js';
+import { resolvePhaseOneTurn } from '../../../../../src/app/models/turns/phase-one-turn-resolver.js';
 import { BotWarfareSubsystem } from './bot-warfare-subsystem.js';
 
 describe('BotWarfareSubsystem', () => {
@@ -147,7 +149,7 @@ describe('BotWarfareSubsystem', () => {
     expect(result.goals?.find((goal) =>
       goal.goalFamily === 'PRODUCTION'
       && goal.finalShipType === ShipType.FIGHTER
-    )?.debug.postCruiserSmallShipPenaltyMultiplier).toBeGreaterThan(1);
+    )?.debug.postCruiserSmallShipPenaltyMultiplier).toBe(1);
     expect(result.proposals.some((proposal) =>
       proposal.kind === 'SHIPYARD'
       && (proposal.requestPayload as { shipType?: ShipType }).shipType === ShipType.BATTLE_SHIP
@@ -434,6 +436,47 @@ describe('BotWarfareSubsystem', () => {
     expect(recycleProposal?.debug.debrisValue).toBeGreaterThan(0);
   });
 
+  it('builds a first recycler, avoids a duplicate and dispatches a partial recovery', () => {
+    const { galaxy, bot, planet } = createBotWorld();
+    configureBaseWarfarePlanet(planet);
+    planet.setBuildingLevel(BuildingType.SHIPYARD, 5);
+    planet.setBuildingLevel(BuildingType.SOLAR_WIND_GEOTHERMAL, 8);
+    bot.setTechLevel(TechnologyType.ENERGY_TECHNOLOGY, 3);
+    setBaselineShipTech(bot, 5);
+    planet.rBDSFTQ.spaceDebris = new ResourcesPack(2000, 1000, 400);
+    const executor = new LiveQueueBotExecutor(galaxy, bot.playerId);
+    const recovery = () => runWarfareSubsystem(galaxy, bot).proposals.find(p => p.debug.goalFamily === 'RECOVERY');
+    const order = recovery()!;
+    expect(order.requestPayload).toMatchObject({ itemKind: 'ship', shipType: ShipType.RECYCLER, amount: 1 });
+    expect(executor.executeAcceptedTasks([order])[0].success).toBe(true);
+    expect(recovery()).toBeUndefined();
+    for (let turn = 2; turn <= 30 && planet.rBDSFTQ.shipyardQueue.length; turn++) {
+      resolvePhaseOneTurn(galaxy, turn);
+      galaxy.currentTurn = turn;
+    }
+    const mission = recovery()!;
+    expect(mission.requestPayload.missionType).toBe(FleetMissionType.RECYCLE);
+    expect(executor.executeAcceptedTasks([mission]).some(outcome => outcome.success && outcome.fleetId)).toBe(true);
+    expect(recovery()).toBeUndefined();
+    for (let i = 0; i < 15 && galaxy.activeFleets.length; i++) {
+      resolvePhaseOneTurn(galaxy, galaxy.currentTurn + 1);
+      galaxy.currentTurn++;
+    }
+    expect(planet.rBDSFTQ.spaceDebris.getTotalResourceAmount()).toBeLessThan(3400);
+    expect(planet.rBDSFTQ.ships.countByType().get(ShipType.RECYCLER)).toBe(1);
+  });
+
+  it('does not order a recycler for a field worth less than its first trip', () => {
+    const { galaxy, bot, planet } = createBotWorld();
+    configureBaseWarfarePlanet(planet);
+    planet.setBuildingLevel(BuildingType.SHIPYARD, 5);
+    bot.setTechLevel(TechnologyType.ENERGY_TECHNOLOGY, 3);
+    setBaselineShipTech(bot, 5);
+    planet.rBDSFTQ.spaceDebris = new ResourcesPack(150, 100, 0);
+    expect(runWarfareSubsystem(galaxy, bot).proposals.some(p =>
+      p.requestPayload.shipType === ShipType.RECYCLER && !p.requestPayload.demandOnly)).toBe(false);
+  });
+
   it('emits recycler ship-need pressure when debris is valuable and no recyclers exist', () => {
     const { galaxy, bot, planet } = createBotWorld();
     configureBaseWarfarePlanet(planet);
@@ -537,6 +580,22 @@ describe('BotWarfareSubsystem', () => {
       proposal.kind === 'SHIPYARD'
       && ((proposal.debug.smallShipPenaltyMultiplier as number | undefined) ?? 1) > 1
     )).toBe(true);
+  });
+
+  it('does not order more battle ships once the line target and local guard are covered', () => {
+    const { galaxy, bot, planet } = createBotWorld();
+    configureBaseWarfarePlanet(planet);
+    for (const type of [BuildingType.METAL_MINE, BuildingType.CRYSTAL_MINE, BuildingType.DEUTERIUM_SYNTHESIZER,
+      BuildingType.METAL_STORAGE, BuildingType.CRYSTAL_STORAGE, BuildingType.DEUTERIUM_TANK,
+      BuildingType.ROBOTICS_FACTORY, BuildingType.SHIPYARD, BuildingType.SOLAR_WIND_GEOTHERMAL]) {
+      planet.setBuildingLevel(type, 6);
+    }
+    setBaselineShipTech(bot, 5);
+    const battleGoals = () => runWarfareSubsystem(galaxy, bot).goals?.filter(goal =>
+      goal.goalFamily === 'PRODUCTION' && goal.finalShipType === ShipType.BATTLE_SHIP);
+    expect(battleGoals()).toHaveLength(1);
+    planet.rBDSFTQ.ships.addUndamaged(ShipType.BATTLE_SHIP, 300);
+    expect(battleGoals()).toHaveLength(0);
   });
 
   it('keeps small-ship production eligible when local hangar capacity still exceeds current small-ship capacity', () => {

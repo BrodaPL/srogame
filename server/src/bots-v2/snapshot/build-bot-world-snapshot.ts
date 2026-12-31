@@ -31,6 +31,7 @@ import type {
   BotWorldSnapshot
 } from '../bot-v2-types.ts';
 import { resolveInfrastructureDamageSummary } from '../infrastructure-damage.js';
+import { buildFleetPlan, type ShipCounts } from '../fleet-composition.js';
 import { estimateShipCountsAntiFleetStrength } from '../ship-payload-planning.js';
 import type { EspionageReportData } from '../../../../src/app/models/reports/espionage-report-data.ts';
 import {
@@ -132,8 +133,32 @@ function buildEmpireSnapshot(
   );
   const computerTechnologyLevel = player.getTechLevel(TechnologyType.COMPUTER_TECHNOLOGY);
   const activeFleets = galaxy.activeFleets.filter((fleet) => fleet.ownerId === player.playerId);
+  const deployed: ShipCounts = {};
+  const outboundTargets: NonNullable<BotEmpireSnapshot['outboundTargets']> = {};
+  for (const fleet of activeFleets) {
+    for (const [type, count] of ManyShips.countByType(fleet.ships)) {
+      deployed[type] = (deployed[type] ?? 0) + count;
+    }
+    if (fleet.state !== 'MOVING_TO_TARGET' && fleet.state !== 'PENDING_JUMP_GATE') {
+      continue;
+    }
+    const key = toCoordinatesKey({ ...fleet.target, z: fleet.target.z + 1 });
+    (outboundTargets[fleet.missionType] ??= []).push(key);
+    const recipient = planets.find(p => toCoordinatesKey(p.coordinates) === key);
+    if (!recipient || (fleet.missionType !== FleetMissionType.ARMAMENT_DELIVERY && fleet.missionType !== FleetMissionType.MOVE)) {
+      continue;
+    }
+    const incoming = recipient.ships.incomingByType ??= {};
+    for (const [type, amount] of ManyShips.undamagedCountByType(fleet.ships)) {
+      if (fleet.missionType === FleetMissionType.MOVE || !SHIP_BLUEPRINTS.get(type)?.canJump) {
+        incoming[type] = (incoming[type] ?? 0) + amount;
+      }
+    }
+  }
 
   return {
+    fleetPlan: buildFleetPlan(player.botProfileId, planets, deployed, atWar),
+    outboundTargets,
     ownedPlanetCount: planets.length,
     computerTechnologyLevel,
     imperiumFleetCap: 4 + Math.max(0, computerTechnologyLevel),
@@ -392,6 +417,12 @@ function buildPlanetSnapshot(
       undamagedCountByType: undamagedShipCountByType,
       damagedCountByType: damagedShipCountByType,
       installedCountByType: installedShipCountByType,
+      queuedByType: planet.rBDSFTQ.shipyardQueue.reduce<ShipCounts>((counts, entry) => {
+        if (entry.itemKind === 'ship' && entry.shipType) {
+          counts[entry.shipType] = (counts[entry.shipType] ?? 0) + entry.amount;
+        }
+        return counts;
+      }, {}),
       installedValueByType: installedShipValueByType,
       totalInstalledShipValue
     },

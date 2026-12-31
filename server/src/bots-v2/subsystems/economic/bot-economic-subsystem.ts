@@ -1,3 +1,4 @@
+import { droneTarget, plannedLocalCount } from '../../fleet-composition.js';
 import * as buildingTypeModule from '../../../../../src/app/models/enums/building-type.js';
 import * as shipTypeModule from '../../../../../src/app/models/enums/ship-type.js';
 import * as technologyTypeModule from '../../../../../src/app/models/enums/technology-type.js';
@@ -114,7 +115,7 @@ const BRANCH_ENERGY_TARGET_BUFFER = 5;
 const INDUSTRY_BONUS_FACTOR = 1.1;
 const BONUS_FACTOR_CEILING = 2;
 const STORAGE_TARGET_MULTIPLIER = 1.5;
-const REPAIR_DRONE_BASE_INDUSTRY_RATIO = 0.05;
+
 const METAL_PENALTY_MINE_PRIORITY_MULTIPLIER = 1.25;
 const CRYSTAL_PENALTY_MINE_PRIORITY_MULTIPLIER = 1.1;
 
@@ -323,8 +324,8 @@ function evaluateRepairDroneEconomyGoal(
     return null;
   }
 
-  const installed = planet.ships.installedCountByType[ShipType.REPAIR_DRONE] ?? 0;
-  const target = resolveEconomicRepairDroneTarget(planet);
+  const installed = plannedLocalCount(planet, ShipType.REPAIR_DRONE);
+  const target = droneTarget(planet);
   const gap = Math.max(0, target - installed);
   if (gap <= 0) {
     return null;
@@ -385,12 +386,6 @@ function evaluateRepairDroneEconomyGoal(
       weightedEtc: roundToTwoDecimals(weightedEtc)
     }
   };
-}
-
-function resolveEconomicRepairDroneTarget(planet: BotPlanetSnapshot): number {
-  const industryModifierPenalty = Math.max(0, 1 - planet.modifiers.industry);
-  const targetRatio = REPAIR_DRONE_BASE_INDUSTRY_RATIO + industryModifierPenalty;
-  return Math.max(0, Math.ceil(planet.power.industryPower * targetRatio));
 }
 
 function resolveRepairDroneEconomyBonusFactor(

@@ -1,3 +1,4 @@
+import { combatRole, plannedLocalCount, productionPriority } from '../../fleet-composition.js';
 import * as buildingTypeModule from '../../../../../src/app/models/enums/building-type.js';
 import * as diplomaticStatusModule from '../../../../../src/app/models/diplomacy/diplomatic-status.js';
 import * as fleetMissionTypeModule from '../../../../../src/app/models/enums/fleet-mission-type.js';
@@ -236,6 +237,11 @@ export class BotWarfareSubsystem implements BotSubsystem {
       planetResults,
       debug: {
         blockedPlanetCount,
+        fleetProfile: context.snapshot.profileId ?? 'BALANCED',
+        combatBudget: context.snapshot.empire.fleetPlan?.budget ?? null,
+        fleetTargets: JSON.stringify(context.snapshot.empire.fleetPlan?.roles ?? {}),
+        cargoTarget: context.snapshot.empire.fleetPlan?.cargo.target ?? null,
+        projectedCargo: context.snapshot.empire.fleetPlan?.cargo.current ?? null,
         excludedShipTypeCount: EXCLUDED_WARFARE_SHIP_TYPES.length,
         goalCount: goals.length,
         planetCount: context.snapshot.planets.length,
@@ -312,7 +318,18 @@ function buildRecoveryPlan(context: BotSubsystemContext): RecoveryPlan {
     };
   }
 
-  const targets = collectRecycleTargets(context);
+  const targets = collectRecycleTargets(context).filter(target => {
+    if (target.scope !== 'OWN' && target.intelAge == null) return false;
+    const key = toCoordinatesKey(target.targetCoordinates);
+    if (context.snapshot.empire.outboundTargets?.[FleetMissionType.RECYCLE]?.includes(key)) {
+      return false;
+    }
+    // A foreign debris observation is consumed by a launch. Wait for fresh intel.
+    return target.scope === 'OWN' || !context.memory.supervisor.fuelSpendingHistory.some(entry =>
+      entry.missionType === FleetMissionType.RECYCLE && entry.targetCoordinates
+      && entry.turn >= context.snapshot.turn - (target.intelAge ?? 0)
+      && toCoordinatesKey({ ...entry.targetCoordinates, z: entry.targetCoordinates.z + 1 }) === key);
+  });
   if (targets.length <= 0) {
     return {
       proposals: [],
@@ -368,7 +385,19 @@ function buildRecoveryPlan(context: BotSubsystemContext): RecoveryPlan {
     };
   }
 
+  const projected = context.snapshot.empire.fleetPlan?.projected[ShipType.RECYCLER] ?? totalRecyclerCount;
+  if (bestTarget && projected > totalRecyclerCount) {
+    return { proposals: [], goals: [], debug: { recoveryNoActionReason: 'RECYCLER_ALREADY_COMMITTED', occupiedRecycleFleetSlots } };
+  }
   if (bestTarget && totalRecyclerCount <= 0) {
+    const first = planFirstRecycler(context, targets);
+    if (first) {
+      return {
+        proposals: [createRecycleShipyardProposal(context, first.producer, first.target, 1)],
+        goals: [createRecyclerNeedGoal(context, first.target, 1)],
+        debug: { recoveryNoActionReason: null, firstRecycler: true, occupiedRecycleFleetSlots }
+      };
+    }
     return {
       proposals: [createRecycleShipNeedProposal(context, bestTarget)],
       goals: [createRecyclerNeedGoal(context, bestTarget, 1)],
@@ -389,7 +418,7 @@ function buildRecoveryPlan(context: BotSubsystemContext): RecoveryPlan {
     if (shipyardPlanet) {
       const desiredRecyclerCount = resolveDesiredRecyclerCount(bestTarget);
       const availableOnBestPlanet = shipyardPlanet.ships.undamagedCountByType[ShipType.RECYCLER] ?? 0;
-      const shortage = Math.max(0, desiredRecyclerCount - availableOnBestPlanet);
+      const shortage = Math.max(0, desiredRecyclerCount - Math.max(projected, availableOnBestPlanet));
       if (shortage > 0) {
         return {
           proposals: [createRecycleShipyardProposal(context, shipyardPlanet, bestTarget, shortage)],
@@ -543,7 +572,8 @@ function buildRecycleCandidate(
   desiredRecyclerCount: number
 ): RecycleCandidate | null {
   const availableRecyclers = originPlanet.ships.undamagedCountByType[ShipType.RECYCLER] ?? 0;
-  if (availableRecyclers < desiredRecyclerCount) {
+  desiredRecyclerCount = Math.min(availableRecyclers, desiredRecyclerCount);
+  if (desiredRecyclerCount <= 0) {
     return null;
   }
 
@@ -562,7 +592,7 @@ function buildRecycleCandidate(
   const fuelCost = calculateFuelCost([
     { type: ShipType.RECYCLER, amount: desiredRecyclerCount },
     ...(escortShipType ? [{ type: escortShipType, amount: escortShipCount }] : [])
-  ], travelDistance, 1, originPlanet.tech.fusionDriveLevel, originPlanet.tech.hyperspaceTechnologyLevel);
+  ], travelDistance, 2, originPlanet.tech.fusionDriveLevel, originPlanet.tech.hyperspaceTechnologyLevel, originPlanet.tech.hyperspaceDriveLevel);
   if (originPlanet.localResources.deuterium < fuelCost) {
     return null;
   }
@@ -743,7 +773,8 @@ function createRecycleShipyardProposal(
     summary: `Primary request: produce ${amount} ${ShipType.RECYCLER} for recovery over ${target.targetName} on ${shipyardPlanet.name}.`,
     planetId: shipyardPlanet.planetId,
     targetCoordinates: { ...shipyardPlanet.coordinates },
-    expectedValue: Math.max(1, Math.round(target.debrisValue / 25)),
+    expectedValue: Math.round(100000 / Math.max(1, shipyardPlanet.power.shipyardQueueRemainingEtc
+      + getTotalResourceAmount(totalCost) / Math.max(1, shipyardPlanet.power.shipyardPower))),
     urgency: 44,
     risk: 10,
     confidence: 78,
@@ -762,6 +793,7 @@ function createRecycleShipyardProposal(
       goalFamily: 'RECOVERY',
       branch: 'RECOVERY',
       recycleScope: target.scope,
+      firstRecycler: !context.snapshot.empire.fleetPlan?.projected[ShipType.RECYCLER],
       recycleShortageAmount: amount,
       debrisValue: Math.round(target.debrisValue),
       debrisThresholdValue: Math.round(target.thresholdValue)
@@ -863,8 +895,42 @@ function resolveDesiredRecyclerCount(target: RecycleTarget): number {
   return Math.max(1, Math.ceil(getTotalResourceAmount(target.debris) / Math.max(1, resolveRecyclerCargoCapacity())));
 }
 
+function planFirstRecycler(context: BotSubsystemContext, targets: RecycleTarget[]) {
+  const blueprint = SHIP_BLUEPRINTS.get(ShipType.RECYCLER);
+  if (!blueprint) return null;
+  let best: { producer: BotPlanetSnapshot; target: RecycleTarget; score: number } | null = null;
+  for (const producer of context.snapshot.planets) {
+    if (!canProduceShipNow(producer, ShipType.RECYCLER)
+      || producer.queues.shipyardQueueLength >= producer.power.maxShipyardQueueLength
+      || producer.power.shipyardPower <= 0
+      || producer.localResources.metal < blueprint.cost.metal
+      || producer.localResources.crystal < blueprint.cost.crystal) continue;
+
+    const build = Math.ceil(blueprint.cost.getTotalResourceAmount() / producer.power.shipyardPower);
+    for (const target of targets) {
+      const distance = calculateTravelDistance(producer.coordinates, target.targetCoordinates);
+      const travel = resolveTravelTurns(producer, distance);
+      const eta = build + producer.power.shipyardQueueRemainingEtc + travel;
+      if (target.scope !== 'OWN' && (target.intelAge ?? Infinity) + eta > FOREIGN_RECYCLE_INTEL_MAX_AGE) continue;
+
+      const escort = target.scope === 'NEUTRAL_FOREIGN' ? resolveCheapestAvailableCombatShipType(producer, 1) : null;
+      if (target.scope === 'NEUTRAL_FOREIGN' && !escort) continue;
+      const ships = [{ type: ShipType.RECYCLER, amount: 1 }, ...(escort ? [{ type: escort, amount: 1 }] : [])];
+      const fuel = calculateFuelCost(ships, distance, 2, producer.tech.fusionDriveLevel,
+        producer.tech.hyperspaceTechnologyLevel, producer.tech.hyperspaceDriveLevel);
+      if (producer.localResources.deuterium < blueprint.cost.deuterium + fuel) continue;
+
+      const recovered = target.debrisValue * Math.min(1, blueprint.cargoCapacity / getTotalResourceAmount(target.debris));
+      const score = (recovered - calculateWeightedValue(blueprint.cost) - fuel * 2.6) / Math.max(1, eta + travel);
+      if (score > 0 && (!best || score > best.score)) best = { producer, target, score };
+    }
+  }
+  return best;
+}
+
 function resolveBestRecyclerProductionPlanet(planets: BotPlanetSnapshot[]): BotPlanetSnapshot | null {
-  return [...planets]
+  return planets.filter(planet => canProduceShipNow(planet, ShipType.RECYCLER)
+    && planet.queues.shipyardQueueLength < planet.power.maxShipyardQueueLength)
     .sort((left, right) =>
       right.power.shipyardPower - left.power.shipyardPower
       || right.economy.shipyardLevel - left.economy.shipyardLevel
@@ -1175,6 +1241,12 @@ function evaluateProductionGoal(
     return null;
   }
 
+  const plan = context.snapshot.empire.fleetPlan;
+  if (plan && shipType === ShipType.BATTLE_SHIP && plan.roles.line.current >= plan.roles.line.target * 1.25
+    && resolveInstalledJumpCombatCount(planet) >= MIN_HOME_GUARD_JUMP_SHIPS
+    && planet.defense.recentHostileAttackCountLast20Turns === 0) {
+    return null;
+  }
   const immediateRequest = resolveProductionRequest(context, planet, shipType);
   const blueprint = SHIP_BLUEPRINTS.get(shipType);
   if (!blueprint) {
@@ -1215,11 +1287,16 @@ function evaluateProductionGoal(
   const postCruiserSmallShipPenaltyMultiplier = resolvePostCruiserSmallShipPenaltyMultiplier(planet, shipType);
   const transporterPenaltyMultiplier = resolveTransporterPenaltyMultiplier(context, planet, shipType);
   const repairDronePenaltyMultiplier = resolveRepairDronePenaltyMultiplier(planet, shipType);
+  const role = combatRole(shipType);
+  const target = role ? plan?.roles[role] : plan?.cargo;
+  const compositionPriority = localCruiserBaselineDeficit > 0
+    ? 1 : productionPriority(plan, shipType);
   const weightedEtc = (totalEtc / bonusFactor)
     * smallShipPenaltyMultiplier
     * postCruiserSmallShipPenaltyMultiplier
     * transporterPenaltyMultiplier
-    * repairDronePenaltyMultiplier;
+    * repairDronePenaltyMultiplier
+    / compositionPriority;
 
   return {
     goalKey: `warfare:${planet.coordinates.x}:${planet.coordinates.y}:${planet.coordinates.z}:produce:${shipType}:${immediateRequest.amount}`,
@@ -1246,6 +1323,10 @@ function evaluateProductionGoal(
     debug: {
       bonusFactor: roundToTwoDecimals(bonusFactor),
       goalFamily: 'PRODUCTION',
+      fleetRole: role ?? 'cargo',
+      roleTarget: target?.target ?? null,
+      roleProjected: target?.current ?? null,
+      compositionPriority: roundToTwoDecimals(compositionPriority),
       isCargoShip: isCargoShipType(shipType),
       orderAmount: immediateRequest.amount,
       queueRemainingEtc: planet.power.shipyardQueueRemainingEtc,
@@ -1835,6 +1916,11 @@ function resolveProductionOrderAmount(
   const totalCost = Math.max(1, calculateWeightedResourceValue(blueprint.cost));
 
   const budgetAmount = Math.max(1, Math.floor(targetBudget / totalCost));
+  if (isSmallSupportShipType(shipType)) {
+    const batchLimit = Math.max(1, Math.floor(planet.power.shipyardPower * 3 / Math.max(1, blueprint.cost.getTotalResourceAmount())));
+    const freeHangar = resolveLocalCarrierHangarCapacity(planet) - resolveLocalSmallShipRequiredCapacity(planet);
+    return Math.min(budgetAmount, batchLimit, Math.max(1, Math.floor(freeHangar / Math.max(1, blueprint.size))));
+  }
   const localCruiserBaselineDeficit = shipType === ShipType.CRUISER
     ? resolveLocalCruiserBaselineDeficit(planet)
     : 0;
@@ -1991,7 +2077,7 @@ function resolveFollowThroughBonusFactor(
   }
 
   if (followThroughType !== null && shipType === followThroughType) {
-    return 1.6;
+    return 1.15;
   }
 
   if (shipType === ShipType.CRUISER) {
@@ -2051,7 +2137,7 @@ function resolveLocalSmallShipRequiredCapacity(planet: BotPlanetSnapshot): numbe
       continue;
     }
 
-    total += blueprint.size * (planet.ships.installedCountByType[shipType] ?? 0);
+    total += blueprint.size * plannedLocalCount(planet, shipType);
   }
 
   return total;
@@ -2153,6 +2239,7 @@ function resolvePostCruiserSmallShipPenaltyMultiplier(
   }
 
   return resolveInstalledJumpCombatCount(planet) >= CRUISER_BREAK_FLEET_TARGET
+    && resolveLocalSmallShipRequiredCapacity(planet) >= resolveLocalCarrierHangarCapacity(planet) * 0.5
     ? 2.4
     : 1;
 }

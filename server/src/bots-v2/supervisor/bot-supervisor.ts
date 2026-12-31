@@ -133,6 +133,9 @@ export class BotSupervisorV2 implements BotSupervisor {
         Number(isColonizeFleetProposal(right.proposal)) - Number(isColonizeFleetProposal(left.proposal))
         ||
         Number(reservedInvestment(right.proposal)) - Number(reservedInvestment(left.proposal))
+        // One viable first recycler unlocks recovery. Routine production
+        // otherwise wins every turn on the same mature shipyard.
+        || Number(right.proposal.debug.firstRecycler === true) - Number(left.proposal.debug.firstRecycler === true)
         || Number(right.retryCommitment) - Number(left.retryCommitment)
         || right.score - left.score
         || left.proposal.proposalId.localeCompare(right.proposal.proposalId)
@@ -565,7 +568,7 @@ export class BotSupervisorV2 implements BotSupervisor {
     }
 
     const pressure = proposal.kind === 'SHIPYARD'
-      ? shipNeedPressure.get(resolveShipyardNeedKey(proposal) ?? '')?.total ?? 0
+      ? matchingShipNeed(proposal, shipNeedPressure)?.total ?? 0
       : 0;
 
     let score = scoreSupervisorProposal({
@@ -626,7 +629,8 @@ function isBlockedByBudgetOverrun(input: {
   incomingResourceLocksByPlanet: Map<string, { metal: number; crystal: number; deuterium: number }>;
   reservedColonizeDeuteriumByOrigin: Map<string, number>;
 }): boolean {
-  if (input.entry.proposal.subsystemId === 'CRITICAL' || !isOverBudget(input.entry.budgetState)
+  if (input.entry.proposal.subsystemId === 'CRITICAL' || input.entry.proposal.debug.firstRecycler === true
+    || !isOverBudget(input.entry.budgetState)
     || (input.entry.proposal.targetCoordinates && isIncomingReservationInvestmentProposal(
       input.memory, toCoordinatesKey(input.entry.proposal.targetCoordinates), input.entry.proposal
     ))) {
@@ -890,7 +894,7 @@ function evaluateQueueProposal(
     reservedColonizeDeuteriumByOrigin
   );
 
-  if (!affordable && entry.proposal.subsystemId === 'CRITICAL') {
+  if (!affordable && (entry.proposal.subsystemId === 'CRITICAL' || entry.proposal.debug.firstRecycler === true)) {
     // Re-evaluate the emergency next turn instead of issuing an unpayable command.
     return { ok: false, reason: 'insufficient_local_resources' };
   }
@@ -1376,14 +1380,20 @@ function appendProposalHistory(
 
 function buildShipNeedPressure(proposals: BotProposal[]): Map<string, ShipNeedPressure> {
   const pressure = new Map<string, ShipNeedPressure>();
+  const localOrders = new Set(proposals
+    .filter(p => p.kind === 'SHIPYARD' && !p.requestPayload.demandOnly && p.targetCoordinates)
+    .map(p => localShipNeedKey(p)));
   for (const proposal of proposals) {
     if (proposal.kind !== 'SHIPYARD' || proposal.requestPayload.demandOnly !== true) {
       continue;
     }
-    const key = resolveShipyardNeedKey(proposal);
-    if (!key) {
-      continue;
-    }
+    const generic = resolveShipyardNeedKey(proposal);
+    if (!generic) continue;
+    const preferred = proposal.requestPayload.preferredOrigin;
+    const origin = preferred && typeof preferred === 'object'
+      ? readPayloadCoordinates(preferred as Record<string, unknown>) : null;
+    const local = origin ? generic + '@' + toCoordinatesKey(origin) : null;
+    const key = local && localOrders.has(local) ? local : generic;
     const amount = Math.max(1, Number(proposal.requestPayload.amount ?? 1));
     const urgency = Math.max(0, proposal.urgency);
     const existing = pressure.get(key) ?? { total: 0, strategicMilitary: 0, amount: 0 };
@@ -1410,8 +1420,7 @@ function applyStrategicMilitaryShipNeedAttribution(
     return proposal;
   }
 
-  const key = resolveShipyardNeedKey(proposal);
-  const pressure = key ? shipNeedPressure.get(key) : null;
+  const pressure = matchingShipNeed(proposal, shipNeedPressure);
   if (!pressure || pressure.strategicMilitary <= 0) {
     return proposal;
   }
@@ -1497,6 +1506,21 @@ function readResearchTechnologyType(proposal: BotProposal): string | null {
   return typeof proposal.requestPayload.technologyType === 'string'
     ? proposal.requestPayload.technologyType
     : null;
+}
+
+function localShipNeedKey(proposal: BotProposal): string {
+  return resolveShipyardNeedKey(proposal) + '@' + (proposal.targetCoordinates ? toCoordinatesKey(proposal.targetCoordinates) : '');
+}
+
+function matchingShipNeed(proposal: BotProposal, needs: Map<string, ShipNeedPressure>): ShipNeedPressure | undefined {
+  const local = needs.get(localShipNeedKey(proposal));
+  const global = needs.get(resolveShipyardNeedKey(proposal) ?? '');
+  if (!local || !global) return local ?? global;
+  return {
+    total: local.total + global.total,
+    strategicMilitary: local.strategicMilitary + global.strategicMilitary,
+    amount: local.amount + global.amount
+  };
 }
 
 function resolveShipyardNeedKey(proposal: BotProposal): string | null {

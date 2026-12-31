@@ -1,3 +1,4 @@
+import { chooseCargoHull } from '../../fleet-composition.js';
 import * as buildingTypeModule from '../../../../../src/app/models/enums/building-type.js';
 import * as defenceTypeModule from '../../../../../src/app/models/enums/defence-type.js';
 import * as fleetMissionRegistryModule from '../../../../../src/app/models/missions/fleet-mission-registry.js';
@@ -17,12 +18,12 @@ import type {
 import {
   calculateFuelCost,
   calculateTravelDistance,
-  DEFENCE_BLUEPRINTS,
   SHIP_BLUEPRINTS
 } from '../../../game-commands/command-helpers.js';
 import {
   addSmallPayloadFromCandidates,
   estimateShipCombatPower,
+  estimateDefenceCombatPower,
   estimateShipAntiFleetPower,
   resolveBestProducibleSmallShipType as resolveSharedBestProducibleSmallShipType,
   resolveMilitaryHangarCapacity,
@@ -449,7 +450,7 @@ function createTargetedSpyMissionRequest(
     originPlanet: request.originPlanet,
     ships: [{
       type: ShipType.SPY_PROBE,
-      undamagedAmount: 1,
+      undamagedAmount: request.probeAmount,
       damagedAmount: 0
     }],
     expectedLoot: 0,
@@ -566,7 +567,7 @@ function createSpyMissionRequests(
       originPlanet: request.originPlanet,
       ships: [{
         type: ShipType.SPY_PROBE,
-        undamagedAmount: 1,
+        undamagedAmount: request.probeAmount,
         damagedAmount: 0
       }],
       expectedLoot: 0,
@@ -827,6 +828,7 @@ function selectSpyOrigin(
   context: BotSubsystemContext,
   target: BotStrategicMilitaryTargetSnapshot
 ): {
+  probeAmount: number;
   originPlanet: BotPlanetSnapshot;
   travelDistance: number;
   travelTurns: number;
@@ -834,10 +836,12 @@ function selectSpyOrigin(
   const candidates = context.snapshot.planets
     .filter((planet) => (planet.ships.undamagedCountByType[ShipType.SPY_PROBE] ?? 0) > 0)
     .map((originPlanet) => {
+      const available = originPlanet.ships.undamagedCountByType[ShipType.SPY_PROBE] ?? 0;
+      const probeAmount = target.inOwnedSystem && available >= 3 ? 3 : 1;
       const travelDistance = calculateTravelDistance(originPlanet.coordinates, target.coordinates);
       const travelTurns = resolveTravelTurns(originPlanet, travelDistance);
       const fuelCost = calculateFuelCost(
-        [{ type: ShipType.SPY_PROBE, amount: 1 }],
+        [{ type: ShipType.SPY_PROBE, amount: probeAmount }],
         travelDistance,
         1,
         originPlanet.tech.fusionDriveLevel,
@@ -846,6 +850,7 @@ function selectSpyOrigin(
       );
       return {
         originPlanet,
+        probeAmount,
         travelDistance,
         travelTurns,
         canFuel: originPlanet.localResources.deuterium >= fuelCost
@@ -1231,7 +1236,7 @@ function buildPlunderSelection(
 
   const desiredTransporters = Math.max(MIN_FARM_TRANSPORTER_COUNT, farmEntry.preferredPlunderTransporterCount);
   const desiredCargoCapacity = Math.min(
-    resolveLootAtArrival(farmEntry, currentTurn, travelTurns),
+    Math.max(1, resolveLootAtArrival(farmEntry, currentTurn, travelTurns) - (SHIP_BLUEPRINTS.get(escortShipType)?.cargoCapacity ?? 0)),
     desiredTransporters * (SHIP_BLUEPRINTS.get(ShipType.TRANSPORTER)?.cargoCapacity ?? 0)
   );
   const cargoSelection = buildPlunderCargoSelection(originPlanet, desiredCargoCapacity);
@@ -1251,7 +1256,7 @@ function buildPlunderSelection(
 
   return {
     ships: selection,
-    cargoCapacity: cargoSelection.cargoCapacity,
+    cargoCapacity: cargoSelection.cargoCapacity + (SHIP_BLUEPRINTS.get(escortShipType)?.cargoCapacity ?? 0),
     combatEscortCount
   };
 }
@@ -1286,10 +1291,9 @@ function buildPlunderCargoSelection(
   let cargoCapacity = 0;
   let remainingCargoNeed = Math.max(1, desiredCargoCapacity);
 
-  for (const candidate of cargoCandidates) {
-    if (remainingCargoNeed <= 0) {
-      break;
-    }
+  while (remainingCargoNeed > 0 && cargoCandidates.length) {
+    const best = chooseCargoHull(cargoCandidates, remainingCargoNeed, entry => entry.cargoCapacity);
+    const [candidate] = cargoCandidates.splice(best, 1);
     const amountToSend = Math.min(candidate.amount, Math.max(1, Math.ceil(remainingCargoNeed / candidate.cargoCapacity)));
     if (amountToSend <= 0) {
       continue;
@@ -1478,8 +1482,8 @@ function createSmallPayloadShipNeeds(
 
   const activeFarmTargets = neutralFarmTargets.filter((target) => {
     const entry = resolveFarmLedgerEntry(farmLedger, target.coordinates);
+    if (entry?.initialDefenseBroken || target.hasForeignGuard) return false;
     return Boolean(entry?.farmIntelEnough)
-      || Boolean(entry?.initialDefenseBroken)
       || (target.currentShipsCount ?? 0) > 0
       || (target.currentDefencesCount ?? 0) > 0;
   });
@@ -1768,6 +1772,9 @@ function resolvePlunderTransporterAdjustment(
 
   const stolenTotal = stolenResources.metal + stolenResources.crystal + stolenResources.deuterium;
   const preferredCargoCapacity = Math.max(1, farmEntry.preferredPlunderTransporterCount) * transporterCapacity;
+  if (stolenTotal < preferredCargoCapacity * 0.55) {
+    return Math.max(MIN_FARM_TRANSPORTER_COUNT, Math.ceil(stolenTotal * 1.15 / transporterCapacity));
+  }
   if (stolenTotal >= preferredCargoCapacity * 0.8) {
     return Math.min(MAX_FARM_TRANSPORTER_COUNT, farmEntry.preferredPlunderTransporterCount + 1);
   }
@@ -1964,16 +1971,6 @@ function estimateShipBombardmentPower(shipType: ShipTypeT): number {
   return shipTypeHasBombardmentWeapons(shipType) ? estimateShipCombatPower(shipType) : 0;
 }
 
-function estimateDefenceCombatPower(defenceType: DefenceTypeT): number {
-  const blueprint = DEFENCE_BLUEPRINTS.get(defenceType);
-  if (!blueprint) {
-    return 0;
-  }
-
-  const weaponPower = blueprint.weapons.reduce((sum, weapon) => sum + (weapon.dmg * weapon.shots), 0);
-  return weaponPower + (blueprint.hullPointsCapacity / 15) + (blueprint.shieldCapacity / 10);
-}
-
 function forecastRaid(
   entry: BotMemoryV2StrategicMilitaryFarmLedgerEntry,
   currentTurn: number,
@@ -2127,7 +2124,7 @@ function createShipNeedProposal(
   const summary = `Ship need #${index + 1}: ${request.amount} ${request.shipType} for ${request.shortageKind.toLowerCase()} near ${request.targetCoordinates.x}:${request.targetCoordinates.y}:${request.targetCoordinates.z}.`;
 
   return {
-    proposalId: `strategic-military:ship-need:${request.shipType}:${request.shortageKind}:${request.targetCoordinates.x}:${request.targetCoordinates.y}:${request.targetCoordinates.z}:${context.snapshot.turn}`,
+    proposalId: `strategic-military:ship-need:${request.shipType}:${request.shortageKind}:${request.targetCoordinates.x}:${request.targetCoordinates.y}:${request.targetCoordinates.z}:${request.preferredOrigin ? toCoordinatesKey(request.preferredOrigin) : 'any'}:${context.snapshot.turn}`,
     subsystemId: 'STRATEGIC_MILITARY',
     kind: 'SHIPYARD',
     status: 'PROPOSED',
@@ -2146,6 +2143,7 @@ function createShipNeedProposal(
     confidence: 64,
     requestedResources: emptyResources(),
     requestPayload: {
+      itemKind: 'ship',
       demandOnly: true,
       shortageKind: request.shortageKind,
       shipType: request.shipType,

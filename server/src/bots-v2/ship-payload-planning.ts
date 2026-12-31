@@ -3,8 +3,10 @@ import * as shipPurposeModule from '../../../src/app/models/enums/ship-purpose.j
 import * as shipTypeModule from '../../../src/app/models/enums/ship-type.js';
 import * as technologyTypeModule from '../../../src/app/models/enums/technology-type.js';
 import * as weaponTypeModule from '../../../src/app/models/enums/weapon-type.js';
+import { plannedLocalCount } from './fleet-composition.js';
+import type { DefenceType } from '../../../src/app/models/enums/defence-type.ts';
 import type { BotPlanetSnapshot } from './bot-v2-types.ts';
-import { SHIP_BLUEPRINTS } from '../game-commands/command-helpers.js';
+import { DEFENCE_BLUEPRINTS, SHIP_BLUEPRINTS } from '../game-commands/command-helpers.js';
 import { resolveModule } from '../esm-module.js';
 
 const { BuildingType } = resolveModule(buildingTypeModule) as typeof import('../../../src/app/models/enums/building-type.js');
@@ -88,8 +90,19 @@ export function estimateShipCombatPower(shipType: ShipTypeT): number {
     return 0;
   }
 
-  const weaponPower = blueprint.weapons.reduce((sum, weapon) => sum + (weapon.dmg * weapon.shots), 0);
+  const weaponPower = blueprint.weapons
+    .filter(weapon => weapon.type !== WeaponType.REPAIR_EQUIPMENT && weapon.type !== WeaponType.RECYCLE_EQUIPMENT)
+    .reduce((sum, weapon) => sum + (weapon.dmg * weapon.shots), 0);
   return weaponPower + (blueprint.hullPointsCapacity / 15) + (blueprint.shieldCapacity / 10);
+}
+
+export function estimateDefenceCombatPower(type: DefenceType): number {
+  const blueprint = DEFENCE_BLUEPRINTS.get(type);
+  if (!blueprint) return 0;
+  const firepower = blueprint.weapons
+    .filter(weapon => weapon.type !== WeaponType.ORBIT_TO_SURFACE_BOMB)
+    .reduce((sum, weapon) => sum + weapon.dmg * weapon.shots, 0);
+  return firepower + blueprint.hullPointsCapacity / 15 + blueprint.shieldCapacity / 10;
 }
 
 export function estimateShipAntiFleetPower(shipType: ShipTypeT): number {
@@ -99,7 +112,8 @@ export function estimateShipAntiFleetPower(shipType: ShipTypeT): number {
   }
 
   const antiShipWeaponPower = blueprint.weapons
-    .filter((weapon) => weapon.type !== WeaponType.BOMBARDMENT_WEAPONS)
+    .filter((weapon) => weapon.type !== WeaponType.BOMBARDMENT_WEAPONS
+      && weapon.type !== WeaponType.REPAIR_EQUIPMENT && weapon.type !== WeaponType.RECYCLE_EQUIPMENT)
     .reduce((sum, weapon) => sum + (weapon.dmg * weapon.shots), 0);
   const survivability = (blueprint.hullPointsCapacity / 18) + (blueprint.shieldCapacity / 12) + (blueprint.armor * 2);
   return antiShipWeaponPower + survivability;
@@ -196,8 +210,8 @@ export function resolveSmallPayloadStock(originPlanet: BotPlanetSnapshot): {
   let bomberSize = 0;
   let generalSize = 0;
 
-  for (const [shipType, amount] of Object.entries(originPlanet.ships.undamagedCountByType)) {
-    const typedShipType = shipType as ShipTypeT;
+  for (const typedShipType of Object.values(ShipType)) {
+    const amount = plannedLocalCount(originPlanet, typedShipType);
     const blueprint = SHIP_BLUEPRINTS.get(typedShipType);
     if (!blueprint || !isSmallCombatShipType(typedShipType)) {
       continue;

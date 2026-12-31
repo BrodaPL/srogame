@@ -122,6 +122,31 @@ describe('BotStrategicDevelopmentSubsystem', () => {
     )).toBe(true);
   });
 
+  it('counts queued and incoming drones once and ignores returning delivery fleets', () => {
+    // With three planets one logistics slot remains free during the return trip.
+    const { galaxy, bot, sourcePlanets, targetPlanet } = createMultiSupportWorld(2);
+    const [sourcePlanet] = sourcePlanets;
+    configureDevelopedSupportSource(sourcePlanet);
+    configureLowIndustrySupportTarget(targetPlanet);
+    setSupportShipTech(bot);
+    sourcePlanet.rBDSFTQ.ships.addUndamaged(ShipType.BATTLE_SHIP, 1);
+    sourcePlanet.rBDSFTQ.ships.addUndamaged(ShipType.REPAIR_DRONE, 2);
+    const fleet = createActiveTransportFleet(bot.playerId, sourcePlanet, targetPlanet);
+    fleet.target.z = targetPlanet.basicInfo.order - 1;
+    fleet.origin.z = sourcePlanet.basicInfo.order - 1;
+    fleet.missionType = FleetMissionType.ARMAMENT_DELIVERY;
+    fleet.state = FleetState.MOVING_TO_TARGET;
+    fleet.ships.addUndamaged(ShipType.REPAIR_DRONE, 2);
+    galaxy.activeFleets.push(fleet);
+    const delivery = () => runStrategicDevelopmentSubsystem(galaxy, bot).proposals.find(p =>
+      p.requestPayload.missionType === FleetMissionType.ARMAMENT_DELIVERY);
+    expect(delivery()).toBeUndefined();
+    fleet.state = FleetState.RETURNING;
+    expect(delivery()).toBeDefined();
+    targetPlanet.rBDSFTQ.shipyardQueue.push(ShipyardQueueEntry.ship(ShipType.REPAIR_DRONE, 100, 0));
+    expect(delivery()).toBeUndefined();
+  });
+
   it('emits an armament-delivery mission for repair support from a developed planet', () => {
     const { galaxy, bot, sourcePlanet, targetPlanet } = createSupportWorld();
     configureDevelopedSupportSource(sourcePlanet);

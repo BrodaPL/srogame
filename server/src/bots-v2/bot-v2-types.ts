@@ -79,6 +79,8 @@ export type BotWorldSnapshot = {
 };
 
 export type BotEmpireSnapshot = {
+  fleetPlan?: import('./fleet-composition.ts').FleetPlan;
+  outboundTargets?: Partial<Record<FleetMissionType, string[]>>;
   ownedPlanetCount: number;
   computerTechnologyLevel: number;
   imperiumFleetCap: number;
@@ -471,6 +473,8 @@ export type BotPlanetSnapshot = {
     undamagedCountByType: Partial<Record<ShipType, number>>;
     damagedCountByType: Partial<Record<ShipType, number>>;
     installedCountByType: Partial<Record<ShipType, number>>;
+    queuedByType?: Partial<Record<ShipType, number>>;
+    incomingByType?: Partial<Record<ShipType, number>>;
     installedValueByType: Partial<Record<ShipType, number>>;
     totalInstalledShipValue: number;
   };

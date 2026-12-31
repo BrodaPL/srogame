@@ -235,7 +235,9 @@ describe('BotStrategicMilitarySubsystem', () => {
     );
 
     expect(bomberNeed).toBeDefined();
-    expect(bomberNeed?.requestPayload.shipType).toBe(ShipType.ATMOSPHERIC_BOMBER);
+    expect(bomberNeed?.requestPayload).toMatchObject({
+      itemKind: 'ship', shipType: ShipType.ATMOSPHERIC_BOMBER, preferredOrigin: { x: 0, y: 0, z: 1 }
+    });
     expect(bomberNeed?.subsystemId).toBe('STRATEGIC_MILITARY');
   });
 
@@ -245,6 +247,7 @@ describe('BotStrategicMilitarySubsystem', () => {
     bot.setTechLevel(TechnologyType.MATERIAL_TECHNOLOGY, 1);
     bot.setTechLevel(TechnologyType.MISSILES_WEAPONS, 2);
     homePlanet.rBDSFTQ.ships.addUndamaged(ShipType.CRUISER, 1);
+    neutralPlanet.rBDSFTQ.ships.addUndamaged(ShipType.FIGHTER, 1);
     markPlanetScanned(bot, neutralOwner, neutralPlanet, galaxy.currentTurn);
 
     const result = runStrategicMilitarySubsystem(galaxy, bot);
@@ -629,6 +632,27 @@ describe('BotStrategicMilitarySubsystem', () => {
       proposal.kind === 'FLEET_MISSION'
       && proposal.debug.missionPhase === 'PLUNDER'
     )).toBe(true);
+  });
+
+  it('reduces the next cargo request after a light raid and stops wing requests for a cleared farm', () => {
+    const { galaxy, bot, homePlanet, neutralPlanet } = createStrategicMilitaryWorld();
+    configureOriginPlanet(homePlanet);
+    homePlanet.rBDSFTQ.ships.addUndamaged(ShipType.CRUISER, 2);
+    homePlanet.rBDSFTQ.ships.addUndamaged(ShipType.MASS_HAULER, 1);
+    homePlanet.rBDSFTQ.ships.addUndamaged(ShipType.TRANSPORTER, 4);
+    addBattleReport(bot, neutralPlanet, 1, {
+      survivingShipsLine: 'Enemy survivors by type: none',
+      survivingDefencesLine: 'Enemy defense survivors by type: none'
+    });
+    addPlunderReport(bot, neutralPlanet, 2, new ResourcesPack(120, 100, 80));
+    galaxy.currentTurn = 5;
+    const memory = createDefaultBotMemoryV2();
+    const result = runStrategicMilitarySubsystem(galaxy, bot, memory);
+    expect(memory.strategicMilitary.farmLedger[0].preferredPlunderTransporterCount).toBe(1);
+    const raid = result.proposals.find(p => p.debug.missionPhase === 'PLUNDER');
+    expect(readProposalShipTypes(raid)).toContain(ShipType.TRANSPORTER);
+    expect(readProposalShipTypes(raid)).not.toContain(ShipType.MASS_HAULER);
+    expect(result.proposals.some(p => p.requestPayload.shortageKind === 'SMALL_COMBAT')).toBe(false);
   });
 
   it('uses any available cargo hull for opened-farm repeat attacks', () => {

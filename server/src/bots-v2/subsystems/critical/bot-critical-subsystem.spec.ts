@@ -130,6 +130,22 @@ describe('BotCriticalSubsystem', () => {
     ]).toContain(logisticsProposal?.requestPayload.shipType as ShipType);
   });
 
+  it('uses diplomatic demand to replenish probe stock without treating the signal as production', () => {
+    const { galaxy, bot, homePlanet } = createCriticalWorld();
+    configureStablePlanet(homePlanet, 6);
+    homePlanet.rBDSFTQ.ships.addUndamaged(ShipType.SPY_PROBE, 2);
+    const need = createPriorProposal({
+      subsystemId: 'STRATEGIC_DIPLOMATIC', kind: 'SHIPYARD', target: homePlanet,
+      requestedResources: { metal: 0, crystal: 0, deuterium: 0 },
+      requestPayload: { itemKind: 'ship', shipType: ShipType.SPY_PROBE, demandOnly: true, reason: 'DIPLOMATIC_SPY' }
+    });
+    const orders = () => runCriticalSubsystem(galaxy, bot, createDefaultBotMemoryV2(), [need])
+      .result.proposals.filter(p => p.requestPayload.shipType === ShipType.SPY_PROBE);
+    expect(orders()[0]?.requestPayload.amount).toBeGreaterThan(1);
+    homePlanet.rBDSFTQ.ships.addUndamaged(ShipType.SPY_PROBE, 20);
+    expect(orders()).toHaveLength(0);
+  });
+
   it('emits spy probe production when intel candidates need coverage and no probes exist', () => {
     const { galaxy, bot, homePlanet } = createCriticalWorld();
     configureStablePlanet(homePlanet, 6);

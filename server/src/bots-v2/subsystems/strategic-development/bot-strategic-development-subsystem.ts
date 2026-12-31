@@ -1,3 +1,4 @@
+import { droneTarget, plannedLocalCount, cargoCapacity, chooseCargoHull } from '../../fleet-composition.js';
 import * as buildingTypeModule from '../../../../../src/app/models/enums/building-type.js';
 import * as fleetMissionTypeModule from '../../../../../src/app/models/enums/fleet-mission-type.js';
 import * as shipTypeModule from '../../../../../src/app/models/enums/ship-type.js';
@@ -164,7 +165,6 @@ const COLONIZER_IDLE_CAP = 1;
 const FORCED_COLONIZATION_TURN_THRESHOLD = 100;
 const FIRST_COLONY_PRIORITY_TURN = 60;
 const SUPPORT_TRANSFER_BASE_TURNS = 2;
-const REPAIR_DRONE_BASE_INDUSTRY_RATIO = 0.05;
 const LOGISTICS_FUEL_RESERVE_MULTIPLIER = 2;
 
 export class BotStrategicDevelopmentSubsystem implements BotSubsystem {
@@ -431,10 +431,14 @@ function buildRepairSupportRequest(
     return null;
   }
 
-  const targetDroneDemand = Math.max(
-    1,
-    Math.ceil((targetNeed.repairNeedScore / 2500))
-  );
+  const damageReserve = priorityBand === 1 ? Math.max(1, Math.ceil(targetNeed.repairNeedScore / 2500)) : 0;
+  const targetDroneDemand = droneTarget(targetPlanet) + damageReserve - plannedLocalCount(targetPlanet, ShipType.REPAIR_DRONE);
+  if (!damageReserve && (targetPlanet.ships.incomingByType?.[ShipType.REPAIR_DRONE] ?? 0) > 0) {
+    return null;
+  }
+  if (targetDroneDemand <= 0) {
+    return null;
+  }
   let bestRequest: FleetMissionImmediateRequest | null = null;
 
   for (const localResult of localResults) {
@@ -788,7 +792,8 @@ function createIntelScanRequests(
     if (!candidate.needsScan) {
       continue;
     }
-    if (claimedSpyTargets.has(toCoordinatesKey(candidate.coordinates))) {
+    if (claimedSpyTargets.has(toCoordinatesKey(candidate.coordinates))
+      || context.snapshot.empire.outboundTargets?.[FleetMissionType.SPY]?.includes(toCoordinatesKey(candidate.coordinates))) {
       continue;
     }
 
@@ -1780,7 +1785,7 @@ function resolveProductionOrderAmount(
   }
 
   if (shipType === ShipType.REPAIR_DRONE) {
-    const installed = planet.ships.installedCountByType[ShipType.REPAIR_DRONE] ?? 0;
+    const installed = plannedLocalCount(planet, ShipType.REPAIR_DRONE);
     return resolveRepairDroneOrderAmount(planet, installed);
   }
 
@@ -1824,8 +1829,8 @@ function resolveStrategicDevelopmentSupportCargoTargetCapacity(planet: BotPlanet
 }
 
 function resolveStrategicDevelopmentInstalledSupportCargoCapacity(planet: BotPlanetSnapshot): number {
-  return SUPPORT_CARGO_SHIP_TYPES.reduce((total, shipType) =>
-    total + ((SHIP_BLUEPRINTS.get(shipType)?.cargoCapacity ?? 0) * (planet.ships.installedCountByType[shipType] ?? 0)), 0);
+  return cargoCapacity(planet.ships.installedCountByType) + cargoCapacity(planet.ships.queuedByType ?? {})
+    + cargoCapacity(planet.ships.incomingByType ?? {});
 }
 
 function resolveStrategicDevelopmentSupportCargoRemainingCapacity(planet: BotPlanetSnapshot): number {
@@ -1835,17 +1840,11 @@ function resolveStrategicDevelopmentSupportCargoRemainingCapacity(planet: BotPla
   );
 }
 
-function resolveStrategicDevelopmentRepairDroneCap(planet: BotPlanetSnapshot): number {
-  const industryModifierPenalty = Math.max(0, 1 - planet.modifiers.industry);
-  const targetRatio = REPAIR_DRONE_BASE_INDUSTRY_RATIO + industryModifierPenalty;
-  return Math.max(0, Math.ceil(planet.power.industryPower * targetRatio));
-}
-
 function resolveRepairDroneOrderAmount(
   planet: BotPlanetSnapshot,
   installed: number
 ): number {
-  const gap = Math.max(0, resolveStrategicDevelopmentRepairDroneCap(planet) - installed);
+  const gap = Math.max(0, droneTarget(planet) - installed);
   if (gap <= 0) {
     return 0;
   }
@@ -1995,11 +1994,13 @@ function isProductionShipEligible(
   }
 
   if (shipType === ShipType.REPAIR_DRONE) {
-    return (planet.ships.installedCountByType[ShipType.REPAIR_DRONE] ?? 0) < resolveStrategicDevelopmentRepairDroneCap(planet);
+    return plannedLocalCount(planet, ShipType.REPAIR_DRONE) < droneTarget(planet);
   }
 
   if (isStrategicDevelopmentSupportCargoShipType(shipType)) {
+    const cargo = context.snapshot.empire.fleetPlan?.cargo;
     return context.snapshot.empire.ownedPlanetCount > 1
+      && (!cargo || cargo.current < cargo.target || resolveStrategicDevelopmentInstalledSupportCargoCapacity(planet) === 0)
       && resolveStrategicDevelopmentSupportCargoRemainingCapacity(planet) > 0;
   }
 
@@ -2460,12 +2461,13 @@ function createRepairArmamentRequest(
 
   const repairDroneBlueprint = SHIP_BLUEPRINTS.get(ShipType.REPAIR_DRONE);
   const repairDroneSize = Math.max(1, repairDroneBlueprint?.size ?? 1);
-  const carrierSelection = selectHangarShips(originPlanet, repairDroneSize, targetDroneDemand);
+  const carrierSelection = selectHangarShips(originPlanet, repairDroneSize, Math.min(availableRepairDrones, targetDroneDemand));
   if (!carrierSelection) {
     return null;
   }
 
   const maxDroneAmount = Math.min(
+    targetDroneDemand,
     availableRepairDrones,
     Math.floor(resolveSelectionHangarCapacity(carrierSelection) / repairDroneSize)
   );
@@ -2824,7 +2826,7 @@ function selectCargoShips(
     return [];
   }
 
-  const candidates = Object.entries(planet.ships.undamagedCountByType)
+  const cargoCandidates = Object.entries(planet.ships.undamagedCountByType)
     .map(([type, amount]) => ({
       type: type as ShipTypeT,
       amount: Math.max(0, (amount ?? 0) - (reservedCountsByType.get(type as ShipTypeT) ?? 0)),
@@ -2833,6 +2835,7 @@ function selectCargoShips(
     .filter((entry) =>
       entry.amount > 0
       && !excludedTypes.has(entry.type)
+      && entry.type !== ShipType.COLONIZER && entry.type !== ShipType.RECYCLER
       && entry.blueprint?.canJump === true
       && (entry.blueprint?.cargoCapacity ?? 0) > 0
     )
@@ -2842,11 +2845,10 @@ function selectCargoShips(
 
   let remainingCargo = requiredCargo;
   const selection: Array<{ type: ShipTypeT; undamagedAmount: number; damagedAmount: number }> = [];
-  for (const candidate of candidates) {
-    if (remainingCargo <= 0) {
-      break;
-    }
-
+  while (remainingCargo > 0 && cargoCandidates.length) {
+    const best = chooseCargoHull(cargoCandidates, remainingCargo, entry => entry.blueprint!.cargoCapacity,
+      entry => isStrategicDevelopmentSupportCargoShipType(entry.type));
+    const [candidate] = cargoCandidates.splice(best, 1);
     const cargoCapacity = candidate.blueprint?.cargoCapacity ?? 0;
     const amount = Math.min(candidate.amount, Math.max(1, Math.ceil(remainingCargo / Math.max(1, cargoCapacity))));
     selection.push({
@@ -2899,7 +2901,7 @@ function selectHangarShips(
     remainingHangar -= hangarCapacity * amount;
   }
 
-  return remainingHangar > 0 ? null : selection;
+  return selection.length > 0 ? selection : null;
 }
 
 function resolveSelectionCargoCapacity(

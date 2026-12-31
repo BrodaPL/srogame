@@ -402,6 +402,30 @@ describe('BotStrategicDiplomaticSubsystem', () => {
       { type: ShipType.CRUISER, undamagedAmount: 1, damagedAmount: 0 }
     ]);
     expect(combatIntelAttack?.debug.attackKind).toBe('SCOUT');
+    const target = combatIntelAttack!.targetCoordinates!;
+    result.memory.supervisor.fuelSpendingHistory.push({
+      turn: 80, proposalId: combatIntelAttack!.proposalId, subsystemId: 'STRATEGIC_DIPLOMATIC',
+      missionType: FleetMissionType.ATTACK, originCoordinates: null,
+      targetCoordinates: { ...target, z: target.z - 1 }, fleetId: 123, deuterium: 5
+    });
+    galaxy.currentTurn = 81;
+    const next = runStrategicDiplomaticSubsystem(galaxy, bot, result.memory);
+    expect(next.result.proposals.some(p => p.debug.attackKind === 'SCOUT' && proposalTargetsPlanet(p, playerEnemyPlanet))).toBe(false);
+  });
+
+  it('sends a multi-probe formation and suppresses a competing combat scout', () => {
+    const { galaxy, bot, botPlanet, playerEnemy, playerEnemyPlanet } = createStrategicDiplomaticWorld();
+    galaxy.currentTurn = 80;
+    galaxy.diplomaticRelations.push(createDiplomaticRelation(bot.playerId, playerEnemy.playerId, DiplomaticStatus.WAR));
+    botPlanet.rBDSFTQ.ships.addUndamaged(ShipType.CRUISER, 4);
+    botPlanet.rBDSFTQ.ships.addUndamaged(ShipType.SPY_PROBE, 6);
+    markPlanetScanned(bot, playerEnemy, playerEnemyPlanet, 50, { forcedReportLevel: 4 });
+    const proposals = runStrategicDiplomaticSubsystem(galaxy, bot).result.proposals.filter(p =>
+      proposalTargetsPlanet(p, playerEnemyPlanet) && [FleetMissionType.SPY, FleetMissionType.ATTACK]
+        .includes(p.requestPayload.missionType as FleetMissionType));
+    expect(proposals).toHaveLength(1);
+    expect(proposals[0].requestPayload.missionType).toBe(FleetMissionType.SPY);
+    expect(proposals[0].requestPayload.ships).toEqual([{ type: ShipType.SPY_PROBE, undamagedAmount: 6, damagedAmount: 0 }]);
   });
 
   it('falls back to one available jump-capable warship for combat-intel attacks', () => {
@@ -491,6 +515,19 @@ describe('BotStrategicDiplomaticSubsystem', () => {
 
     expect(attackProposal).toBeDefined();
     expect(attackProposal?.debug.attackKind).toBe('FULL');
+  });
+
+  it('loads fighters from a direct attack origin without selecting the same payload twice', () => {
+    const { galaxy, bot, botPlanet, playerEnemy, playerEnemyPlanet } = createStrategicDiplomaticWorld();
+    galaxy.diplomaticRelations.push(createDiplomaticRelation(bot.playerId, playerEnemy.playerId, DiplomaticStatus.WAR));
+    enableAdvancedWarProduction(botPlanet, bot);
+    botPlanet.rBDSFTQ.ships.addUndamaged(ShipType.CRUISER, 20);
+    botPlanet.rBDSFTQ.ships.addUndamaged(ShipType.FIGHTER, 2);
+    playerEnemyPlanet.rBDSFTQ.ships.addUndamaged(ShipType.CRUISER, 6);
+    markPlanetScanned(bot, playerEnemy, playerEnemyPlanet, galaxy.currentTurn, { forcedReportLevel: 12 });
+    const { result } = runStrategicDiplomaticSubsystem(galaxy, bot);
+    const strike = result.proposals.find(p => p.debug.attackKind === 'FULL');
+    expect(strike?.requestPayload.ships).toContainEqual({ type: ShipType.FIGHTER, undamagedAmount: 2, damagedAmount: 0 });
   });
 
   it('persists one primary war-break target across turns while it stays valid', () => {

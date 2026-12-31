@@ -392,7 +392,12 @@ function collectIntelDeadlockCandidates(
   context: BotSubsystemContext,
   emergencySignals: EmergencySignals
 ): CriticalCandidate[] {
-  if (!emergencySignals.needsSpyProbeCoverage || emergencySignals.empireSpyProbeCount > 0) {
+  const diplomaticDemand = (context.priorProposals ?? []).some(proposal =>
+    proposal.requestPayload.reason === 'DIPLOMATIC_SPY' && proposal.requestPayload.demandOnly === true);
+  const plan = context.snapshot.empire.fleetPlan;
+  const stock = plan?.projected[ShipType.SPY_PROBE] ?? emergencySignals.empireSpyProbeCount;
+  const target = diplomaticDemand ? (plan?.probeStock ?? 3) : 1;
+  if ((!emergencySignals.needsSpyProbeCoverage && !diplomaticDemand) || stock >= target) {
     return [];
   }
 
@@ -407,7 +412,11 @@ function collectIntelDeadlockCandidates(
   }
 
   const scoutingFarms = context.memory.strategicMilitary.farmLedger.some(entry => entry.lastSuccessfulPlunderTurn !== null);
-  const amount = scoutingFarms ? 3 : 1;
+  const unit = resolveShipCost(ShipType.SPY_PROBE, 1);
+  const affordable = Math.min(...(['metal', 'crystal', 'deuterium'] as const).map(key =>
+    unit[key] > 0 ? Math.floor(producer.localResources[key] / unit[key]) : Infinity));
+  const amount = Math.min(affordable, diplomaticDemand ? Math.min(6, target - stock) : scoutingFarms ? 3 : 1);
+  if (amount < 1) return [];
   const cost = resolveShipCost(ShipType.SPY_PROBE, amount);
   return [createShipyardCandidate({
     blockerFamily: 'INTEL_DEADLOCK',
@@ -421,6 +430,9 @@ function collectIntelDeadlockCandidates(
     summary: `Critical intel recovery: produce SPY_PROBE on ${producer.name}.`,
     debug: {
       blockerFamily: 'INTEL_DEADLOCK',
+      projectedProbeCount: stock,
+      diplomaticDemand,
+      probeTarget: target,
       intelTargetCount: context.snapshot.empire.intelCandidates.filter((entry) => entry.needsScan).length
     }
   })];
@@ -453,7 +465,8 @@ function collectCriticalRepairResponseCandidates(
     severity: number;
   }
 ): CriticalCandidate[] {
-  if (hasVisibleCriticalMissionProposal(context, target.planet, [FleetMissionType.REPAIR, FleetMissionType.ARMAMENT_DELIVERY])) {
+  if ((target.planet.ships.incomingByType?.[ShipType.REPAIR_DRONE] ?? 0) > 0
+    || hasVisibleCriticalMissionProposal(context, target.planet, [FleetMissionType.REPAIR, FleetMissionType.ARMAMENT_DELIVERY])) {
     return [];
   }
 
@@ -1294,6 +1307,7 @@ function hasVisibleBuildingProposal(
 function hasVisibleShipProposal(context: BotSubsystemContext, planet: BotPlanetSnapshot, shipType: ShipTypeT): boolean {
   return (context.priorProposals ?? []).some((proposal) =>
     proposal.kind === 'SHIPYARD'
+    && proposal.requestPayload.demandOnly !== true
     && sameCoordinates(proposal.targetCoordinates, planet.coordinates)
     && proposal.requestPayload.itemKind === 'ship'
     && proposal.requestPayload.shipType === shipType

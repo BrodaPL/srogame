@@ -154,6 +154,19 @@ describe('bot supervisor commitments', () => {
     });
   });
 
+  it('reserves the first recovery ship before repeating ordinary combat production', () => {
+    const recycler = createShipyardProposal('recycler', 'WARFARE', ShipType.RECYCLER);
+    recycler.debug.firstRecycler = true;
+    const combat = createShipyardProposal('combat', 'WARFARE', ShipType.CRUISER);
+    combat.expectedValue = 100000;
+    const decision = createSupervisor().decide(
+      createSnapshot({ metal: 1000, crystal: 1000, deuterium: 1000 }, { shipyardLevel: 10, defaultTechLevel: 10 }),
+      createDefaultBotMemoryV2(),
+      [combat, recycler]
+    );
+    expect(decision.accepted.map(p => p.proposalId)).toEqual(['recycler']);
+  });
+
   it('does not oversubscribe same-turn local queue resources on one planet', () => {
     const memory = createDefaultBotMemoryV2();
     const decision = createSupervisor().decide(

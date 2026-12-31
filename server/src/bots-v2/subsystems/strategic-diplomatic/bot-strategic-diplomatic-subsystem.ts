@@ -42,6 +42,8 @@ import {
 import {
   addSmallPayloadFromCandidates,
   estimateSelectionAntiFleetStrength,
+  estimateShipCombatPower,
+  estimateDefenceCombatPower,
   isStrategicWarshipType,
   resolveBestProducibleSmallShipType,
   resolveMilitaryHangarCapacity,
@@ -452,6 +454,13 @@ export class BotStrategicDiplomaticSubsystem implements BotSubsystem {
     const requestDecisionProposals = incomingRequestDecisions.map((request, index) =>
       createIncomingRequestDecisionProposal(context, request, index)
     );
+    const attackPlans = [
+      ...combatPlanning.attackRequests,
+      ...safetyScoutPlanning.scoutAttackRequests,
+      ...spyPlanning.combatIntelRequests
+    ];
+    const spyPlans = [...spyPlanning.requests, ...safetyScoutPlanning.spyRequests];
+    const operations = selectTargetOperations(context, spyPlans, attackPlans);
     const normalProposals = [
       ...createRelationChangeProposals(context, evaluatedFactions),
       ...createProposalManagementPreferences(context, evaluatedFactions).map((request, index) =>
@@ -462,13 +471,10 @@ export class BotStrategicDiplomaticSubsystem implements BotSubsystem {
         const proposal = createOutgoingSupportRequestProposal(context, request, index);
         return proposal ? [proposal] : [];
       }),
-      ...spyPlanning.requests.map((request, index) => createSpyMissionProposal(context, request, index)),
-      ...spyPlanning.combatIntelRequests.map((request, index) => createAttackMissionProposal(context, request, index)),
-      ...safetyScoutPlanning.spyRequests.map((request, index) => createSpyMissionProposal(context, request, index + spyPlanning.requests.length)),
-      ...safetyScoutPlanning.scoutAttackRequests.map((request, index) => createAttackMissionProposal(context, request, index)),
+      ...operations.spies.map((request, index) => createSpyMissionProposal(context, request, index)),
+      ...operations.attacks.map((request, index) => createAttackMissionProposal(context, request, index)),
       ...diplomaticProbeNeedRequests.map((request, index) => createProbeShipNeedProposal(context, request, index)),
       ...combatPlanning.relocationRequests.map((request, index) => createRelocationMissionProposal(context, request, index)),
-      ...combatPlanning.attackRequests.map((request, index) => createAttackMissionProposal(context, request, index)),
       ...combatPlanning.supportRequests.map((request, index) => createSupportMissionProposal(context, request, index)),
       ...combatPlanning.shipNeeds.map((request, index) => createWarShipNeedProposal(context, request, index)),
       ...forceProjectionPlanning.bombardmentRequests.map((request, index) => createBombardmentMissionProposal(context, request, index)),
@@ -534,8 +540,8 @@ export class BotStrategicDiplomaticSubsystem implements BotSubsystem {
         overallDiplomaticPressureScore: Math.round(overallPressureScore),
         proposalCap,
         proposalCount: proposals.length,
-        spyMissionCount: spyPlanning.requests.length,
-        combatIntelScoutCount: spyPlanning.combatIntelRequests.length,
+        spyMissionCount: operations.spies.length,
+        combatIntelScoutCount: operations.attacks.filter(request => request.scoutOnly).length,
         bombardmentSafetyScoutCount: safetyScoutPlanning.spyRequests.length + safetyScoutPlanning.scoutAttackRequests.length,
         spyTargetCount: spyPlanning.targetedFactionIds.size,
         blockedSpyShortageCount: spyPlanning.blockedDueToProbeShortage.length,
@@ -544,8 +550,8 @@ export class BotStrategicDiplomaticSubsystem implements BotSubsystem {
         globalProbeDeficit: spyPlanning.globalProbeDeficit,
         enemyEspionageSuperiorityCount: evaluatedFactions.filter((faction) => faction.enemyEspionageSuperiority).length,
         warState,
-        diplomaticAttackMissionCount: combatPlanning.attackRequests.length,
-        diplomaticPostBreakRaidMissionCount: combatPlanning.attackRequests.filter((request) => request.phase === 'POST_BREAK_RAID').length,
+        diplomaticAttackMissionCount: operations.attacks.length,
+        diplomaticPostBreakRaidMissionCount: operations.attacks.filter((request) => request.phase === 'POST_BREAK_RAID').length,
         diplomaticSupportMissionCount: combatPlanning.supportRequests.length,
         diplomaticWarShipNeedCount: combatPlanning.shipNeeds.length,
         diplomaticBombardmentMissionCount: forceProjectionPlanning.bombardmentRequests.length,
@@ -2321,10 +2327,13 @@ function createForceProjectionRequests(
   const shipNeeds: WarShipNeedRequest[] = [];
 
   if (availableFleetSlots > 0) {
+    const engaged = new Set((context.snapshot.empire.activeBombardmentFleets ?? [])
+      .filter(fleet => fleet.state === 'MOVING_TO_TARGET' || fleet.state === 'ORBITING' || fleet.state === 'PENDING_JUMP_GATE')
+      .map(fleet => toCoordinatesKey(fleet.targetCoordinates)));
     const warTargets = factions
       .filter((faction) => faction.faction.currentStatus === DiplomaticStatus.WAR)
       .flatMap((faction) => faction.faction.knownPlanets.map((targetPlanet) => ({ faction, targetPlanet })))
-      .filter(({ targetPlanet }) => targetPlanet.intelDepth > 0)
+      .filter(({ targetPlanet }) => targetPlanet.intelDepth > 0 && !engaged.has(toCoordinatesKey(targetPlanet.coordinates)))
       .sort((left, right) =>
         compareBombardmentTargetPriority(left.faction, left.targetPlanet, right.faction, right.targetPlanet)
       );
@@ -2770,6 +2779,8 @@ function createArmamentDeliveryRequests(
       })));
 
   for (const target of [...ownTargets, ...alliedTargets]) {
+    if (context.snapshot.empire.outboundTargets?.[FleetMissionType.ARMAMENT_DELIVERY]
+      ?.includes(toCoordinatesKey(target.targetCoordinates))) continue;
     const request = createArmamentDeliveryRequestForTarget(context, target.targetKind, target.targetCoordinates, target.alliedFaction);
     if (request) {
       requests.push(request);
@@ -2801,7 +2812,10 @@ function createArmamentDeliveryRequestForTarget(
       }]);
       const bombSize = carriedBombs.reduce((sum, bomb) =>
         sum + bomb.amount * (DEFENCE_BLUEPRINTS.get(bomb.type)?.size ?? 1), 0);
-      const carriedSupport = resolveArmamentDeliverySupportShips(originPlanet, carrier.hangarCapacity - bombSize);
+      // Domestic drone transfers are planned by Strategic Development against
+      // the destination's projected stock. Do not send drones to fill a bomb deficit.
+      const carriedSupport = resolveArmamentDeliverySupportShips(originPlanet, carrier.hangarCapacity - bombSize)
+        .filter(ship => targetKind !== 'OWN' || ship.type !== ShipType.REPAIR_DRONE);
       if (carriedBombs.length <= 0 && carriedSupport.length <= 0) {
         return null;
       }
@@ -3526,7 +3540,7 @@ function createPreBreakTargetSelection(
 ): PreBreakTargetSelection | null {
   const targetStrength = estimateDiplomaticTargetStrength(targetPlanet);
   const requiredStrength = Math.max(1, Math.ceil(targetStrength * resolveDiplomaticAttackMultiplier(faction, targetPlanet)));
-  const targetValue = estimatePreBreakTargetValue(faction, targetPlanet);
+  const targetValue = estimatePreBreakTargetValue(faction, targetPlanet, targetStrength);
   const expectedLosses = estimatePreBreakExpectedLosses(context, faction, targetPlanet, requiredStrength);
   if (expectedLosses <= 0) {
     return {
@@ -3587,8 +3601,11 @@ function isPrimaryWarBreakTargetStillValid(
 
 function estimatePreBreakTargetValue(
   faction: EvaluatedFaction,
-  targetPlanet: BotStrategicDiplomaticFactionSnapshot['knownPlanets'][number]
+  targetPlanet: BotStrategicDiplomaticFactionSnapshot['knownPlanets'][number],
+  targetStrength: number
 ): number {
+  // Removing a strong defending force is part of the strategic gain.
+  // Keep the existing per-hull disruption value alongside combat power.
   const shipsValue = targetPlanet.totalShipsAmount * 32;
   const defencesValue = targetPlanet.totalDefencesAmount * 26;
   const developmentValue = targetPlanet.averageBuildingLevel * 42;
@@ -3597,7 +3614,7 @@ function estimatePreBreakTargetValue(
     + (faction.faction.recentBattleReportCount * 18)
     + sharedPressure
     + (faction.statusPriorityWeight * 3.5);
-  return Math.max(1, Math.round(shipsValue + defencesValue + developmentValue + diplomaticPressure));
+  return Math.max(1, Math.round(targetStrength + shipsValue + defencesValue + developmentValue + diplomaticPressure));
 }
 
 function estimatePreBreakExpectedLosses(
@@ -3647,7 +3664,7 @@ function createConcentratedDirectAttackPlan(
     .map((originPlanet): AttackMissionRequest | null => {
       const distance = calculateTravelDistance(originPlanet.coordinates, selection.targetPlanet.coordinates);
       const travelTurns = resolveTravelTurns(originPlanet, distance);
-      const combatSelection = selectCombatShipsForStrength(originPlanet, selection.requiredStrength, distance);
+      const combatSelection = selectCombatShipsForStrength(originPlanet, selection.requiredStrength, distance, true);
       if (combatSelection.ships.length <= 0 || combatSelection.combatStrength < selection.requiredStrength) {
         return null;
       }
@@ -3957,7 +3974,7 @@ function createAttackPlanForTarget(
     .map((originPlanet): AttackMissionRequest | null => {
       const distance = calculateTravelDistance(originPlanet.coordinates, targetPlanet.coordinates);
       const travelTurns = resolveTravelTurns(originPlanet, distance);
-      const selection = selectCombatShipsForStrength(originPlanet, requiredStrength, distance);
+      const selection = selectCombatShipsForStrength(originPlanet, requiredStrength, distance, true);
       if (selection.ships.length <= 0 || selection.combatStrength < requiredStrength) {
         return null;
       }
@@ -5984,6 +6001,51 @@ function hasMinimumSupportShipsFromAnyOrigin(
   });
 }
 
+// Reconnaissance, safety scouts and direct strikes can nominate the same
+// planet. Prefer a real strike, then a probe, then a single combat scout.
+function selectTargetOperations(
+  context: BotSubsystemContext,
+  spyPlans: SpyMissionRequest[],
+  attackPlans: AttackMissionRequest[]
+): { spies: SpyMissionRequest[]; attacks: AttackMissionRequest[] } {
+  const outbound = context.snapshot.empire.outboundTargets;
+  const occupied = new Set([
+    ...(outbound?.[FleetMissionType.SPY] ?? []),
+    ...(outbound?.[FleetMissionType.ATTACK] ?? [])
+  ]);
+  const attacks: AttackMissionRequest[] = [];
+  const spies: SpyMissionRequest[] = [];
+  const takeAttack = (request: AttackMissionRequest) => {
+    const target = request.targetPlanet;
+    const key = toCoordinatesKey(target.coordinates);
+    if (occupied.has(key)) return;
+    if (request.scoutOnly) {
+      if (target.lastCombatObservationTurn != null && context.snapshot.turn - target.lastCombatObservationTurn < 5) return;
+      const recentScout = context.memory.supervisor.fuelSpendingHistory.some(entry =>
+        entry.proposalId.startsWith('strategic-diplomatic:attack:SCOUT:') && entry.targetCoordinates
+        && context.snapshot.turn - entry.turn < 8
+        && toCoordinatesKey({ ...entry.targetCoordinates, z: entry.targetCoordinates.z + 1 }) === key);
+      if (recentScout) return;
+    }
+    occupied.add(key);
+    attacks.push(request);
+  };
+  attackPlans.filter(request => !request.scoutOnly).forEach(takeAttack);
+  for (const request of spyPlans) {
+    const key = toCoordinatesKey(request.targetCoordinates);
+    if (occupied.has(key)) continue;
+    const recent = context.memory.supervisor.fuelSpendingHistory.some(entry =>
+      entry.missionType === FleetMissionType.SPY && entry.targetCoordinates !== null
+      && context.snapshot.turn - entry.turn < 4
+      && toCoordinatesKey({ ...entry.targetCoordinates, z: entry.targetCoordinates.z + 1 }) === key);
+    if (recent) continue;
+    occupied.add(key);
+    spies.push(request);
+  }
+  attackPlans.filter(request => request.scoutOnly).forEach(takeAttack);
+  return { spies, attacks };
+}
+
 function createSpyMissionRequests(
   context: BotSubsystemContext,
   factions: EvaluatedFaction[],
@@ -6306,6 +6368,11 @@ function createSpyMissionRequestForFaction(
     return null;
   }
 
+  // Probe bonuses increase at triangular counts. A partial formation is
+  // useful when it reaches a real bonus tier, even below the preferred tier.
+  const available = Math.max(0, ...context.snapshot.planets.map(p => p.ships.undamagedCountByType[ShipType.SPY_PROBE] ?? 0));
+  const usable = [15, 10, 6, 3].find(n => n <= available && n < bestTarget.probeAmount);
+  if (available < bestTarget.probeAmount && usable) bestTarget.probeAmount = usable;
   const selectedOrigin = selectSpyOrigin(context, bestTarget.planet.coordinates, bestTarget.probeAmount);
   if (!selectedOrigin && bestTarget.probeAmount <= 0) {
     return null;
@@ -6678,6 +6745,7 @@ function createProbeShipNeedProposal(
     confidence: 66,
     requestedResources: emptyResources(),
     requestPayload: {
+      itemKind: 'ship',
       demandOnly: true,
       shipType: ShipType.SPY_PROBE,
       amount: request.amount,
@@ -6700,13 +6768,14 @@ function createAttackMissionProposal(
   index: number
 ): BotProposal {
   const isPostBreakRaid = request.phase === 'POST_BREAK_RAID';
+  const intent = request.scoutOnly ? 'SCOUT' : request.phase;
   return {
-    proposalId: `strategic-diplomatic:attack:${request.phase}:${request.faction.faction.playerId}:${request.originPlanet.coordinates.x}:${request.originPlanet.coordinates.y}:${request.originPlanet.coordinates.z}:${request.targetPlanet.coordinates.x}:${request.targetPlanet.coordinates.y}:${request.targetPlanet.coordinates.z}:${context.snapshot.turn}`,
+    proposalId: `strategic-diplomatic:attack:${intent}:${request.faction.faction.playerId}:${request.originPlanet.coordinates.x}:${request.originPlanet.coordinates.y}:${request.originPlanet.coordinates.z}:${request.targetPlanet.coordinates.x}:${request.targetPlanet.coordinates.y}:${request.targetPlanet.coordinates.z}:${context.snapshot.turn}`,
     subsystemId: 'STRATEGIC_DIPLOMATIC',
     kind: 'FLEET_MISSION',
     status: 'PROPOSED',
     goalKey: `strategic-diplomatic:attack:${request.faction.faction.playerId}:${request.targetPlanet.coordinates.x}:${request.targetPlanet.coordinates.y}:${request.targetPlanet.coordinates.z}`,
-    dedupeKey: `strategic-diplomatic:attack:${request.phase}:${request.faction.faction.playerId}:${request.originPlanet.coordinates.x}:${request.originPlanet.coordinates.y}:${request.originPlanet.coordinates.z}:${request.targetPlanet.coordinates.x}:${request.targetPlanet.coordinates.y}:${request.targetPlanet.coordinates.z}`,
+    dedupeKey: `strategic-diplomatic:attack:${intent}:${request.faction.faction.playerId}:${request.originPlanet.coordinates.x}:${request.originPlanet.coordinates.y}:${request.originPlanet.coordinates.z}:${request.targetPlanet.coordinates.x}:${request.targetPlanet.coordinates.y}:${request.targetPlanet.coordinates.z}`,
     summary: request.scoutOnly
       ? `Attack scout #${index + 1}: send one medium ship from ${request.originPlanet.name} to ${request.faction.faction.playerName} at ${request.targetPlanet.coordinates.x}:${request.targetPlanet.coordinates.y}:${request.targetPlanet.coordinates.z}.`
       : isPostBreakRaid
@@ -6818,7 +6887,9 @@ function createWarShipNeedProposal(
     confidence: 68,
     requestedResources: emptyResources(),
     requestPayload: {
+      itemKind: 'ship',
       demandOnly: true,
+      preferredOrigin: { ...request.originPlanet.coordinates },
       shipType: request.shipType,
       amount: request.amount,
       reason: request.needKind
@@ -7068,10 +7139,18 @@ function createDiplomaticBombProductionProposal(
 function estimateDiplomaticTargetStrength(
   targetPlanet: BotStrategicDiplomaticFactionSnapshot['knownPlanets'][number]
 ): number {
-  return Math.max(
-    1,
-    Math.round((targetPlanet.totalShipsAmount * 1.4) + (targetPlanet.totalDefencesAmount * 1.0))
-  );
+  // Compare both forces in the same units. Only unidentified units need a proxy.
+  const ships = targetPlanet.knownShipCountsByType;
+  const defences = targetPlanet.knownDefenceCountsByType;
+  const knownShips = Object.entries(ships).reduce((sum, [type, count]) =>
+    sum + estimateShipCombatPower(type as ShipType) * count, 0);
+  const knownDefences = Object.entries(defences).reduce((sum, [type, count]) =>
+    sum + estimateDefenceCombatPower(type as DefenceType) * count, 0);
+  const unknownShips = Math.max(0, targetPlanet.totalShipsAmount - sumTypedCounts(ships));
+  const unknownDefences = Math.max(0, targetPlanet.totalDefencesAmount - sumTypedCounts(defences));
+  return Math.max(1, Math.round(knownShips + knownDefences
+    + unknownShips * estimateShipCombatPower(ShipType.FIGHTER)
+    + unknownDefences * estimateDefenceCombatPower(DefenceType.LIGHT_BEAM_CANNON)));
 }
 
 function estimateBestAvailableCombatStrength(
@@ -7119,7 +7198,7 @@ function resolveBestProducibleCombatShipType(context: BotSubsystemContext): Ship
       if (!snapshotHasShipBuildingRequirements(planet, blueprint) || !snapshotHasShipTechnologyRequirements(planet, blueprint)) {
         continue;
       }
-      if (shipType === ShipType.SPY_PROBE || shipType === ShipType.REPAIR_DRONE || shipType === ShipType.COLONIZER) {
+      if (shipType === ShipType.SPY_PROBE || shipType === ShipType.REPAIR_DRONE || shipType === ShipType.COLONIZER || shipType === ShipType.RECYCLER) {
         continue;
       }
       if (blueprint.weapons.length <= 0) {
@@ -7141,7 +7220,8 @@ function resolveBestProducibleCombatShipType(context: BotSubsystemContext): Ship
 function selectCombatShipsForStrength(
   originPlanet: BotPlanetSnapshot,
   requiredStrength: number,
-  distance: number
+  distance: number,
+  loadWing = false
 ): CombatShipSelection {
   const combatCandidates = Object.entries(originPlanet.ships.undamagedCountByType)
     .map(([type, amount]) => ({
@@ -7152,6 +7232,8 @@ function selectCombatShipsForStrength(
     .filter((entry) =>
       entry.amount > 0
       && entry.power > 0
+      && (!loadWing || SHIP_BLUEPRINTS.get(entry.type)?.canJump)
+      && entry.type !== ShipType.RECYCLER
       && entry.type !== ShipType.SPY_PROBE
       && entry.type !== ShipType.REPAIR_DRONE
       && entry.type !== ShipType.COLONIZER
@@ -7188,6 +7270,22 @@ function selectCombatShipsForStrength(
       }
       selection.splice(0, selection.length, ...nextSelection);
       totalStrength += candidate.power;
+      // Load fighters into the jump ships already selected before adding another
+      // large hull. Never count the same docked fighter twice.
+      if (loadWing && totalStrength < requiredStrength) {
+        const free = resolveSharedSelectionHangarCapacity(selection) - resolveSelectionPayloadSize(selection);
+        if (free > 0) {
+          const wing = resolveOriginSmallPayloadCandidates(originPlanet, 'SMALL_COMBAT').map(c => ({
+            ...c, amount: c.amount - (selection.find(s => s.type === c.type)?.undamagedAmount ?? 0)
+          }));
+          const loaded = selection.map(ship => ({ ...ship }));
+          const added = addSmallPayloadFromCandidates(loaded, wing, free, free);
+          if (added.addedSize > 0 && hasEnoughDeuteriumForShips(originPlanet, loaded, distance)) {
+            selection.splice(0, selection.length, ...loaded);
+            totalStrength += added.addedStrength;
+          }
+        }
+      }
       if (totalStrength >= requiredStrength) {
         return { ships: selection, combatStrength: totalStrength };
       }
@@ -7195,16 +7293,6 @@ function selectCombatShipsForStrength(
   }
 
   return { ships: selection, combatStrength: totalStrength };
-}
-
-function estimateShipCombatPower(shipType: ShipType): number {
-  const blueprint = SHIP_BLUEPRINTS.get(shipType);
-  if (!blueprint) {
-    return 0;
-  }
-
-  const weaponPower = blueprint.weapons.reduce((sum, weapon) => sum + (weapon.dmg * weapon.shots), 0);
-  return weaponPower + (blueprint.hullPointsCapacity / 15) + (blueprint.shieldCapacity / 10);
 }
 
 function estimateShipBombardmentPower(shipType: ShipType): number {
@@ -7391,7 +7479,8 @@ function resolveHighestAverageIndustry(context: BotSubsystemContext): number {
 function resolveAffordableProbeCap(context: BotSubsystemContext): number {
   const globalCap = resolveGlobalDiplomaticProbeNeedCap(context);
   const highestAverageIndustry = resolveHighestAverageIndustry(context);
-  return Math.max(6, Math.min(globalCap, Math.round(highestAverageIndustry * 6)));
+  const doctrineCap = context.snapshot.empire.fleetPlan?.probeStock ?? 15;
+  return Math.min(doctrineCap, Math.max(6, Math.min(globalCap, Math.round(highestAverageIndustry * 6))));
 }
 
 function compareSpyCandidates(

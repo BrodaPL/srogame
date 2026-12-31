@@ -4,6 +4,25 @@ Below is a revised version of your architecture concept, updated to reflect the 
 
 # Revised AI Architecture Concept
 
+## Fleet composition and production (stage IV)
+
+Each bot recomputes a fleet plan from its current income, profile, war status, docked ships, active fleets and unfinished shipyard orders. The six combat shares below apply to **replacement value** using metal + 1.8 × crystal + 2.6 × deuterium. They are initial tuning parameters. A ship with multiple purposes counts in one role only.
+
+| Profile | Escort % | Line % | Heavy % | Wing % | Carrier % | Bomber % | Military turns | Cargo turns | Probes |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| BALANCED | 16 | 29 | 24 | 15 | 7 | 9 | 38 | 9 | 10 |
+| AGGRESSOR | 13 | 25 | 24 | 17 | 7 | 14 | 50 | 8 | 15 |
+| TURTLE | 15 | 32 | 27 | 16 | 6 | 4 | 34 | 7 | 6 |
+| MINER | 25 | 25 | 20 | 14 | 7 | 9 | 27 | 14 | 10 |
+| AVOIDER | 30 | 20 | 15 | 18 | 10 | 7 | 26 | 12 | 15 |
+| BUNKERER | 15 | 29 | 32 | 15 | 5 | 4 | 32 | 7 | 6 |
+
+Escort covers Cruiser and Frigate. Line covers Battle Ship. Wing covers non-jump combat craft. Carrier covers Carrier and Fleet Carrier. Bomber covers Orbital Bomber, Armageddon Bomber and Mother Ship. Heavy covers the other jump-capable combat ships.
+
+Military turns scale the desired combat value with weighted income. Cargo turns scale freighter capacity with unweighted income. The probe column sets a stock target when diplomatic scouting is short of probes. Colonizers follow expansion opportunities, drones follow local industrial and repair needs, and recyclers follow debris opportunities. A large home guard and recent attacks can change local priorities. Warfare scores real orders against shortages. Supervisor still checks requirements and allocates resources and slots.
+
+Use the Warfare trace for projected role values and targets. Evaluate these policies with paired map seeds, rotating profiles among start positions. Compare recovered resources, fuel, ship losses, completed batches, time in flight and colony progress alongside fleet composition. The stage IV audit in `BOT_AI_V2_FLEET_AUDIT_PL.md` describes the pre-change baseline.
+
 ## Current PvE decision policy
 
 The bot protects its first colony opportunity, improves lagging colony mines after energy and storage needs, and evaluates repeat raids by estimated resource value per round-trip fleet slot turn. A successful local farm allows a search for a second farm. The scout chooses unknown nearby planets by distance. Only a report revealing neutral ownership admits an external target to military planning. A distant opening must be affordable with an existing force. The profitability model uses estimated cargo composition and losses, so compare actual outcomes separately.
