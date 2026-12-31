@@ -162,6 +162,7 @@ const NANITE_BONUS_FACTOR = 1.22;
 const ROBOTICS_PENALTY_FACTOR = 1.12;
 const COLONIZER_IDLE_CAP = 1;
 const FORCED_COLONIZATION_TURN_THRESHOLD = 100;
+const FIRST_COLONY_PRIORITY_TURN = 60;
 const SUPPORT_TRANSFER_BASE_TURNS = 2;
 const REPAIR_DRONE_BASE_INDUSTRY_RATIO = 0.05;
 const LOGISTICS_FUEL_RESERVE_MULTIPLIER = 2;
@@ -187,6 +188,10 @@ export class BotStrategicDevelopmentSubsystem implements BotSubsystem {
       goals.push(...planetResult.goals);
       planetResults.push(planetResult.planetResult);
     }
+    const development = context.memory.strategicDevelopment;
+    const previous = development.activeResourceConcentrationTarget;
+    const target = resolveResourceConcentrationTarget(context, localResults);
+    development.activeResourceConcentrationTarget = target;
     const globalMissionProposals = createGlobalMissionProposals(context, localResults);
     proposals.push(...globalMissionProposals);
 
@@ -200,6 +205,10 @@ export class BotStrategicDevelopmentSubsystem implements BotSubsystem {
         goalCount: goals.length,
         maxBuildingGoalsPerPlanet: MAX_BUILDING_GOALS_PER_PLANET,
         maxProductionGoalsPerPlanet: MAX_PRODUCTION_GOALS_PER_PLANET,
+        resourceConcentrationTargetActive: target !== null,
+        resourceConcentrationTargetSelected: target !== null && target.createdTurn === context.snapshot.turn
+          && (previous?.targetKey !== target.targetKey || previous.expiresOnTurn < context.snapshot.turn),
+        resourceConcentrationTargetKey: target?.targetKey ?? null,
         globalMissionRequestCount: globalMissionProposals.length,
         missionRequestCap: resolveMissionRequestCap(context),
         missionAvailabilityTarget: STRATEGIC_DEVELOPMENT_AVAILABILITY,
@@ -225,8 +234,17 @@ function buildPlanetStrategicDevelopmentResult(
     .filter((goal): goal is StrategicDevelopmentGoalEvaluation => goal !== null)
     .sort(compareGoals);
 
+  const investment = context.memory.strategicDevelopment.activeResourceConcentrationTarget;
+  const isFunded = (goal: StrategicDevelopmentGoalEvaluation) => {
+    const request = goal.immediateRequest;
+    return investment && investment.expiresOnTurn >= context.snapshot.turn
+      && sameCoordinates(planet.coordinates, investment.targetCoordinates)
+      && request?.kind === 'BUILDING' && request.buildingType === investment.buildingType
+      && request.nextLevel === investment.nextLevel;
+  };
   const selectedBuildingGoals = buildingGoals
     .filter(isActionableGoal)
+    .sort((a, b) => Number(isFunded(b)) - Number(isFunded(a)))
     .slice(0, MAX_BUILDING_GOALS_PER_PLANET);
   const selectedProductionGoals = selectProductionGoals(context, planet, productionGoals);
   const proposals = createPlanetProposals(context, planet, selectedBuildingGoals, selectedProductionGoals);
@@ -266,10 +284,11 @@ function createGlobalMissionProposals(
 ): BotProposal[] {
   const forcedColonization = resolveForcedColonizationPriority(context);
   if (forcedColonization.active) {
-    return createColonizationRequests(context, forcedColonization)
-      .sort(compareMissionRequests)
-      .slice(0, 1)
-      .map((request, index) => createFleetMissionProposal(context, request, index));
+    const [launch] = createColonizationRequests(context, forcedColonization);
+    if (launch) {
+      return [createFleetMissionProposal(context, launch, 0)];
+    }
+    // A missing colonizer or pending research must not disable all logistics.
   }
 
   const requests: FleetMissionImmediateRequest[] = [];
@@ -317,7 +336,11 @@ function createGlobalMissionProposals(
   requests.push(...createColonizationRequests(context));
   requests.push(...createIntelScanRequests(context));
 
-  const mergedRequests = mergeFleetMissionRequests(requests)
+  const fundedTargets = new Set(concentrationRequests.map(request => toCoordinatesKey(request.targetCoordinates)));
+  const mergedRequests = mergeFleetMissionRequests(requests.filter(request =>
+    request.missionType !== FleetMissionType.TRANSPORT || request.resourceConcentration
+    || !fundedTargets.has(toCoordinatesKey(request.targetCoordinates))
+  ))
     .map(normalizeMissionCargoForFuel)
     .filter((request): request is FleetMissionImmediateRequest => request !== null)
     .sort(compareMissionRequests);
@@ -531,8 +554,7 @@ function createResourceConcentrationRequests(
   localResults: PlanetStrategicDevelopmentEvaluationResult[],
   remainingLogisticsCapacity: number
 ): FleetMissionImmediateRequest[] {
-  const target = resolveResourceConcentrationTarget(context, localResults);
-  context.memory.strategicDevelopment.activeResourceConcentrationTarget = target;
+  const target = context.memory.strategicDevelopment.activeResourceConcentrationTarget;
   if (!target || remainingLogisticsCapacity <= 0) {
     return [];
   }
@@ -544,8 +566,11 @@ function createResourceConcentrationRequests(
   }
 
   const incoming = resolveIncomingConcentrationResources(context, target.targetKey);
+  if (getTotalResourceAmount(subtractResources(target.requiredResources, targetPlanet.localResources)) === 0) {
+    return [];
+  }
   const targetResources = addResources(target.requiredResources, target.safetyReserve);
-  const stillNeeded = subtractResources(targetResources, addResources(targetPlanet.localResources, incoming));
+  let stillNeeded = subtractResources(targetResources, addResources(targetPlanet.localResources, incoming));
   if (getTotalResourceAmount(stillNeeded) <= 0) {
     return [];
   }
@@ -554,7 +579,13 @@ function createResourceConcentrationRequests(
   const reservedCargoByOrigin = collectStrategicMilitaryReservedCargoByOrigin(context.priorProposals ?? []);
   const requests: FleetMissionImmediateRequest[] = [];
 
-  for (const sourcePlanet of context.snapshot.planets) {
+  const sources = [...context.snapshot.planets].sort((a, b) =>
+    calculateTravelDistance(a.coordinates, targetPlanet.coordinates) - calculateTravelDistance(b.coordinates, targetPlanet.coordinates)
+  );
+  for (const sourcePlanet of sources) {
+    if (requests.length >= Math.min(3, remainingLogisticsCapacity) || getTotalResourceAmount(stillNeeded) === 0) {
+      break;
+    }
     if (sameCoordinates(sourcePlanet.coordinates, targetPlanet.coordinates)) {
       continue;
     }
@@ -585,6 +616,7 @@ function createResourceConcentrationRequests(
       continue;
     }
 
+    stillNeeded = subtractResources(stillNeeded, request.cargo);
     requests.push({
       ...request,
       priorityBand: 2,
@@ -594,9 +626,7 @@ function createResourceConcentrationRequests(
     });
   }
 
-  return requests
-    .sort(compareMissionSourceScore)
-    .slice(0, Math.min(3, remainingLogisticsCapacity));
+  return requests;
 }
 
 function resolveResourceConcentrationTarget(
@@ -615,11 +645,8 @@ function resolveResourceConcentrationTarget(
     ...buildOldBuildingConcentrationCandidates(context, localResults),
     ...buildResearchConcentrationCandidates(context)
   ];
-  if (candidates.length <= 0) {
-    return null;
-  }
-
   return candidates
+    .filter(candidate => isResourceConcentrationTargetStillUseful(context, candidate))
     .sort((left, right) =>
       resolveResourceConcentrationPriority(right, context) - resolveResourceConcentrationPriority(left, context)
       || left.targetKey.localeCompare(right.targetKey)
@@ -635,9 +662,18 @@ function isResourceConcentrationTargetStillUseful(
     return false;
   }
 
-  const incoming = resolveIncomingConcentrationResources(context, target.targetKey);
-  const targetResources = addResources(target.requiredResources, target.safetyReserve);
-  return getTotalResourceAmount(subtractResources(targetResources, addResources(planet.localResources, incoming))) > 0;
+  if (target.buildingType && (getTotalResourceAmount(subtractResources(target.requiredResources, planet.economy.storageCapacity)) > 0
+    || planet.queues.queuedBuildingTypes.includes(target.buildingType)
+    || getBuildingLevel(planet, target.buildingType) >= target.nextLevel)) {
+    return false;
+  }
+  if (target.technologyType && (context.snapshot.planets.some(p => p.queues.currentResearchType === target.technologyType)
+    || getTechnologyLevel(planet, target.technologyType) >= target.nextLevel)) {
+    return false;
+  }
+  return context.memory.supervisor.incomingResourceReservations.some(reservation =>
+    reservation.targetKey === target.targetKey && reservation.active && reservation.expiresOnTurn >= context.snapshot.turn
+  ) || getTotalResourceAmount(subtractResources(target.requiredResources, planet.localResources)) > 0;
 }
 
 function buildOldBuildingConcentrationCandidates(
@@ -736,8 +772,8 @@ function resolveIncomingConcentrationResources(context: BotSubsystemContext, tar
   return context.memory.supervisor.incomingResourceReservations
     .filter((reservation) =>
       reservation.active
+      && reservation.expiresOnTurn - 2 > context.snapshot.turn
       && reservation.targetKey === targetKey
-      && reservation.expiresOnTurn >= context.snapshot.turn
     )
     .reduce((sum, reservation) => addResources(sum, reservation.resources), emptyResources());
 }
@@ -900,7 +936,8 @@ function resolveForcedColonizationPriority(context: BotSubsystemContext): Forced
     && candidate.colonizationDifficulty <= adaptiveTechnologyLevel
   );
   if (
-    context.snapshot.turn <= FORCED_COLONIZATION_TURN_THRESHOLD
+    (context.snapshot.turn <= FORCED_COLONIZATION_TURN_THRESHOLD
+      && (context.snapshot.turn < FIRST_COLONY_PRIORITY_TURN || context.snapshot.empire.ownedPlanetCount > 1))
     || !canEmpireColonizeMorePlanets(context)
     || eligibleCandidates.length < resolveForcedColonizationTargetThreshold(context.snapshot.empire.ownedPlanetCount)
   ) {
@@ -980,7 +1017,7 @@ function selectColonizerSource(
   }
 
   const sources = context.snapshot.planets
-    .map((planet) => createColonizeMissionRequest(planet, candidate.coordinates))
+    .map((planet) => createColonizeMissionRequest(context, planet, candidate.coordinates))
     .filter((entry): entry is { request: FleetMissionImmediateRequest; cargoAmount: number } => entry !== null)
     .sort((left, right) =>
       right.cargoAmount - left.cargoAmount
@@ -994,6 +1031,7 @@ function selectColonizerSource(
 }
 
 function createColonizeMissionRequest(
+  context: BotSubsystemContext,
   originPlanet: BotPlanetSnapshot,
   targetCoordinates: { x: number; y: number; z: number }
 ): {
@@ -1011,7 +1049,8 @@ function createColonizeMissionRequest(
     distance,
     2,
     originPlanet.tech.fusionDriveLevel,
-    originPlanet.tech.hyperspaceTechnologyLevel
+    originPlanet.tech.hyperspaceTechnologyLevel,
+    originPlanet.tech.hyperspaceDriveLevel
   );
   if (originPlanet.localResources.deuterium < fuelCost) {
     return null;
@@ -1033,7 +1072,7 @@ function createColonizeMissionRequest(
       }],
       cargo,
       repairDroneAmount: 0,
-      priorityBand: 2,
+      priorityBand: context.snapshot.empire.ownedPlanetCount === 1 ? 1 : 2,
       sourceDistance: distance,
       summaryLabel: cargoAmount > 0 ? 'colony establishment with bootstrap cargo' : 'colony establishment'
     },
@@ -2153,6 +2192,7 @@ function createProposalFromGoal(
       finalAmount: goal.finalAmount,
       goalFamily: goal.goalFamily,
       immediateRequestKind: request.kind,
+      nextLevel: request.kind === 'BUILDING' ? request.nextLevel : null,
       immediateRequestTarget: request.kind === 'BUILDING'
         ? request.buildingType
         : request.kind === 'RESEARCH'
@@ -2265,7 +2305,6 @@ function mergeFleetMissionRequests(
       existing.ships = request.ships.map((ship) => ({ ...ship }));
     }
     existing.budgetIntentSubsystemId = existing.budgetIntentSubsystemId ?? request.budgetIntentSubsystemId;
-    existing.resourceConcentration = existing.resourceConcentration ?? request.resourceConcentration;
   }
 
   return [...merged.values()];
@@ -2339,14 +2378,15 @@ function createTransportSupportRequest(
   }
 
   const sourceDistance = calculateTravelDistance(originPlanet.coordinates, targetPlanet.coordinates);
-  let cargoSelection: Array<{ type: ShipTypeT; undamagedAmount: number; damagedAmount: number }> | null = null;
+  let cargoSelection: FleetMissionImmediateRequest['ships'] | null = null;
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
     cargoSelection = selectCargoShips(
       originPlanet,
       getTotalResourceAmount(transferableResources),
       new Set(),
-      options.reservedCargoShips ?? new Map()
+      options.reservedCargoShips ?? new Map(),
+      !!options.resourceConcentration
     );
     if (!cargoSelection) {
       return null;
@@ -2364,6 +2404,7 @@ function createTransportSupportRequest(
       return null;
     }
 
+    transferableResources = limitResourcesToCapacity(transferableResources, resolveSelectionCargoCapacity(cargoSelection));
     const adjustedTransferableResources = {
       ...transferableResources,
       deuterium: Math.min(
@@ -2380,6 +2421,10 @@ function createTransportSupportRequest(
       break;
     }
     transferableResources = adjustedTransferableResources;
+  }
+
+  if (!cargoSelection) {
+    return null;
   }
 
   return {
@@ -2631,7 +2676,7 @@ function collectStrategicMilitaryReservedCargoByOrigin(priorProposals: BotPropos
 function isOldPlanet(context: BotSubsystemContext, planet: BotPlanetSnapshot): boolean {
   const planetKey = toCoordinatesKey(planet.coordinates);
   const memoryEntry = context.memory.weightManager.planets.find((entry) => toCoordinatesKey(entry.coordinates) === planetKey);
-  return memoryEntry?.oldPlanet === true || planet.defense.avgIndustryLevel >= 6.8;
+  return memoryEntry?.oldPlanet === true || planet.defense.avgIndustryLevel >= 5;
 }
 
 function resolveHighestAvgIndustry(context: BotSubsystemContext): number {
@@ -2772,7 +2817,8 @@ function selectCargoShips(
   planet: BotPlanetSnapshot,
   requiredCargo: number,
   excludedTypes: Set<ShipTypeT> = new Set(),
-  reservedCountsByType: Map<ShipTypeT, number> = new Map()
+  reservedCountsByType: Map<ShipTypeT, number> = new Map(),
+  allowPartial = false
 ): Array<{ type: ShipTypeT; undamagedAmount: number; damagedAmount: number }> | null {
   if (requiredCargo <= 0) {
     return [];
@@ -2787,6 +2833,7 @@ function selectCargoShips(
     .filter((entry) =>
       entry.amount > 0
       && !excludedTypes.has(entry.type)
+      && entry.blueprint?.canJump === true
       && (entry.blueprint?.cargoCapacity ?? 0) > 0
     )
     .sort((left, right) =>
@@ -2810,7 +2857,7 @@ function selectCargoShips(
     remainingCargo -= cargoCapacity * amount;
   }
 
-  return remainingCargo > 0 ? null : selection;
+  return remainingCargo > 0 && (!allowPartial || selection.length === 0) ? null : selection;
 }
 
 function selectHangarShips(

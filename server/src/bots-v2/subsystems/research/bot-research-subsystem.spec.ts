@@ -114,6 +114,19 @@ describe('BotResearchSubsystem', () => {
     expect(result.proposals[0]?.requestPayload.helperPlanets).toEqual([]);
   });
 
+  it('sees blocked colonization before Strategic Development emits proposals', () => {
+    const { galaxy, bot, planets } = createResearchWorld(1);
+    configureResearchPlanet(planets[0], { researchLabLevel: 5, resources: new ResourcesPack(20000, 20000, 20000) });
+    const snapshot = buildSnapshot(galaxy, bot);
+    snapshot.empire.intelCandidates = [{
+      coordinates: { x: 1, y: 1, z: 1 }, needsScan: false, neverScanned: false,
+      colonizationDifficulty: 1, size: 150, industryModifier: 1, metalModifier: 1,
+      crystalModifier: 1, deuteriumModifier: 1, lastRelevantReportAge: 1, colonizationScore: 100
+    }];
+    const result = new BotResearchSubsystem().generate({ snapshot, memory: createDefaultBotMemoryV2(), priorProposals: [] });
+    expect(result.debug.adaptiveColonizationPressureActive).toBe(true);
+  });
+
   it('biases toward Adaptive Technology when colonization pressure is reported by Strategic Development', () => {
     const { galaxy, bot, planets } = createResearchWorld(1);
     const [planet] = planets;

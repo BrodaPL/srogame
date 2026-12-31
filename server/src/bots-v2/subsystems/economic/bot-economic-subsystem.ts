@@ -273,7 +273,8 @@ function evaluateGoalForBuilding(
     return createBlockedGoal(planet, branch, finalBuildingType, finalBuildingLevel, ['NO_ACTIONABLE_REQUEST']);
   }
 
-  const bonusFactor = resolveBonusFactor(planet, branch, finalBuildingType);
+  const bonusFactor = resolveBonusFactor(planet, branch, finalBuildingType)
+    * colonyMineBonus(context, planet, branch, finalBuildingType, finalBuildingLevel);
   const weightedEtc = totalEtc / bonusFactor;
 
   return {
@@ -681,6 +682,26 @@ function resolveActionableResearchRequest(
   }
 
   return steps.find((step) => step.blockers.length === 0) ?? null;
+}
+
+function colonyMineBonus(
+  context: BotSubsystemContext,
+  planet: BotPlanetSnapshot,
+  branch: BotEconomicBranch,
+  type: BuildingTypeT,
+  nextLevel: number
+): number {
+  if (branch !== 'ECONOMY' || planet === context.snapshot.planets[0]) {
+    return 1;
+  }
+  const field = type === BuildingType.METAL_MINE ? 'metalMineLevel'
+    : type === BuildingType.CRYSTAL_MINE ? 'crystalMineLevel'
+    : type === BuildingType.DEUTERIUM_SYNTHESIZER ? 'deuteriumSynthesizerLevel' : null;
+  if (!field) {
+    return 1;
+  }
+  const benchmark = Math.min(5, Math.max(...context.snapshot.planets.map(other => other.economy[field])));
+  return 1 + Math.min(0.6, Math.max(0, benchmark - nextLevel + 1) * 0.2);
 }
 
 function resolveBonusFactor(

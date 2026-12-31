@@ -1,5 +1,6 @@
 import * as buildingTypeModule from '../../../../../src/app/models/enums/building-type.js';
 import * as defenceTypeModule from '../../../../../src/app/models/enums/defence-type.js';
+import * as fleetMissionRegistryModule from '../../../../../src/app/models/missions/fleet-mission-registry.js';
 import * as fleetMissionTypeModule from '../../../../../src/app/models/enums/fleet-mission-type.js';
 import * as shipTypeModule from '../../../../../src/app/models/enums/ship-type.js';
 import * as technologyTypeModule from '../../../../../src/app/models/enums/technology-type.js';
@@ -31,6 +32,7 @@ import {
   resolveSmallPayloadStock,
   shipTypeHasBombardmentWeapons
 } from '../../ship-payload-planning.js';
+import { calculateWeightedResourceValue } from '../../supervisor/bot-supervisor-scoring.js';
 import { resolveModule } from '../../../esm-module.js';
 
 const { BuildingType } = resolveModule(buildingTypeModule) as typeof import('../../../../../src/app/models/enums/building-type.js');
@@ -58,6 +60,7 @@ type MissionRequest = {
   originPlanet: BotPlanetSnapshot;
   ships: Array<{ type: ShipTypeT; undamagedAmount: number; damagedAmount: number }>;
   expectedLoot: number;
+  netValuePerSlotTurn?: number;
   travelDistance: number;
   travelTurns: number;
   score: number;
@@ -134,6 +137,8 @@ type FarmMissionReservation = {
   availableIntelSlots: number;
 };
 
+const { FleetMissionRegistry } = resolveModule(fleetMissionRegistryModule) as typeof import('../../../../../src/app/models/missions/fleet-mission-registry.js');
+const ATTACK_FUEL_RESERVES = FleetMissionRegistry.createDefault().get(FleetMissionType.ATTACK)!.minimumFuelReserves;
 const STRATEGIC_MILITARY_AVAILABILITY = 0.4;
 const BREAK_FORCE_MULTIPLIER = 1.75;
 const MIN_PLUNDER_ESCORTS = 1;
@@ -158,6 +163,9 @@ const RESERVED_FARM_INTEL_SLOTS = 1;
 const BASE_RESERVED_FARM_OPERATION_SLOTS = 2;
 const MAX_ACTIVE_BREAK_FLEETS = 1;
 const NEAREST_FARMS_PER_PLANET = 5;
+const EXTERNAL_SCOUT_INTERVAL = 4;
+const MAX_EXTERNAL_DISTANCE = 7;
+const MIN_REPEAT_LOAD = 0.25;
 const BREAK_FAILURE_COOLDOWN_TURNS = 2;
 const BREAK_INTERFERENCE_COOLDOWN_TURNS = 6;
 const BREAK_RETRY_MULTIPLIER_LIGHT = 1.5;
@@ -178,6 +186,11 @@ export class BotStrategicMilitarySubsystem implements BotSubsystem {
     const targets = context.snapshot.empire.strategicMilitaryTargets;
     const farmLedger = createFarmLedgerMap(context.memory.strategicMilitary.farmLedger);
     const neutralFarmTargets = resolveNeutralFarmTargets(context, targets, farmLedger);
+    const scout = planExternalScout(context, targets, neutralFarmTargets);
+    if (scout) {
+      updateFarmLedgerEntryFromTarget(context, farmLedger, scout.target);
+      missionRequests.push(scout);
+    }
 
     for (const target of neutralFarmTargets) {
       const farmEntry = updateFarmLedgerEntryFromTarget(context, farmLedger, target);
@@ -205,8 +218,6 @@ export class BotStrategicMilitarySubsystem implements BotSubsystem {
           );
           if (spyRequest) {
             missionRequests.push(spyRequest);
-            farmEntry.intelPhase = 'SPY_SENT';
-            farmEntry.lastSpyTurn = context.snapshot.turn;
           }
           continue;
         }
@@ -294,11 +305,53 @@ export class BotStrategicMilitarySubsystem implements BotSubsystem {
         availableFarmIntelSlots: farmReservation.availableIntelSlots,
         shipNeedCount: shipNeeds.length,
         availabilityTarget: STRATEGIC_MILITARY_AVAILABILITY,
-        // TODO: Critical should maintain a minimum stock of 5 Spy Probes on every planet.
         spyProbeStockOwnedByCritical: true
       }
     };
   }
+}
+
+function nearestDistance(context: BotSubsystemContext, target: BotStrategicMilitaryTargetSnapshot): number {
+  return Math.min(...context.snapshot.planets.map(planet => calculateTravelDistance(planet.coordinates, target.coordinates)));
+}
+
+function estimatedRemoteYield(context: BotSubsystemContext, target: BotStrategicMilitaryTargetSnapshot): number {
+  const stock = target.currentResources ? calculateWeightedResourceValue(target.currentResources) : 0;
+  const income = target.income ? calculateWeightedResourceValue(target.income) : 0;
+  return (stock + 6 * income) / Math.max(1, nearestDistance(context, target));
+}
+
+function planExternalScout(
+  context: BotSubsystemContext,
+  targets: BotStrategicMilitaryTargetSnapshot[],
+  farms: BotStrategicMilitaryTargetSnapshot[]
+): MissionRequest | null {
+  const empire = context.snapshot.empire;
+  const recentScout = context.memory.strategicMilitary.farmLedger.some(entry =>
+    entry.lastSpyFleetId != null && entry.lastSpyTurn !== null && context.snapshot.turn - entry.lastSpyTurn < EXTERNAL_SCOUT_INTERVAL);
+  if (recentScout || targets.some(target => !target.inOwnedSystem && target.neverScanned && target.hasOwnActiveFarmMission
+    && context.memory.strategicMilitary.farmLedger.some(entry => entry.intelPhase === 'SPY_SENT'
+      && toCoordinatesKey(entry.coordinates) === toCoordinatesKey(target.coordinates)))
+    || empire.maxActiveFleetCount - empire.activeFleetCount < 2
+    || shouldReserveFleetSlotForColonization(context)
+    || !farms.some(target => target.lastPlunderTurn !== null)
+    || farms.some(target => !target.inOwnedSystem && (target.hasOwnActiveFarmMission || target.lastPlunderTurn !== null))) {
+    return null;
+  }
+
+  // Never select an unscanned planet by its hidden owner, resources or defences.
+  const claimed = collectClaimedSpyTargets(context.priorProposals ?? []);
+  const candidates = targets.filter(target => !target.inOwnedSystem && target.neverScanned && !target.hasForeignGuard
+    && !target.hasOwnActiveFarmMission && !claimed.has(toCoordinatesKey(target.coordinates))
+    && nearestDistance(context, target) <= MAX_EXTERNAL_DISTANCE)
+    .sort((a, b) => nearestDistance(context, a) - nearestDistance(context, b));
+  for (const target of candidates) {
+    const spy = createTargetedSpyMissionRequest(context, target, claimed);
+    if (spy) {
+      return spy;
+    }
+  }
+  return null;
 }
 
 function resolveNeutralFarmTargets(
@@ -310,7 +363,18 @@ function resolveNeutralFarmTargets(
     return [];
   }
 
-  const shortlist = filterToNearestFarmShortlist(context, targets.filter((target) => target.isNeutral && target.inOwnedSystem));
+  const shortlist = filterToNearestFarmShortlist(context, targets.filter(target => target.isNeutral && target.inOwnedSystem));
+  // Outside owned systems the owner must have been revealed by a report.
+  if (shortlist.some(target => target.lastPlunderTurn !== null)) {
+    const remote = targets.filter(target => !target.inOwnedSystem && target.hasEspionageReport
+      && target.isNeutral && !target.hasForeignGuard && nearestDistance(context, target) <= MAX_EXTERNAL_DISTANCE)
+      .sort((a, b) => Number(b.hasOwnActiveFarmMission) - Number(a.hasOwnActiveFarmMission)
+        || Number(b.lastPlunderTurn !== null) - Number(a.lastPlunderTurn !== null)
+        || estimatedRemoteYield(context, b) - estimatedRemoteYield(context, a));
+    if (remote[0]) {
+      shortlist.push(remote[0]);
+    }
+  }
 
   return shortlist
     .sort((left, right) => {
@@ -416,9 +480,10 @@ function createProbeMissionRequest(
       const fuelCost = calculateFuelCost(
         [{ type: probeShipType, amount: 1 }],
         distance,
-        1,
+        ATTACK_FUEL_RESERVES,
         originPlanet.tech.fusionDriveLevel,
-        originPlanet.tech.hyperspaceTechnologyLevel
+        originPlanet.tech.hyperspaceTechnologyLevel,
+        originPlanet.tech.hyperspaceDriveLevel
       );
       if (originPlanet.localResources.deuterium < fuelCost) {
         return null;
@@ -556,8 +621,8 @@ function createBreakMissionRequest(
 
   for (const originPlanet of context.snapshot.planets) {
     const distance = calculateTravelDistance(originPlanet.coordinates, target.coordinates);
-    const travelTurns = resolveTravelTurns(originPlanet, distance);
     const selection = buildBreakSelection(originPlanet, requiredStrength, composition, hasKnownDefenders);
+    const travelTurns = resolveTravelTurns(originPlanet, distance, selection.ships);
     if (selection.combatStrength > bestAvailableStrength) {
       bestAvailableStrength = selection.combatStrength;
       bestAvailableAntiShipStrength = selection.antiShipStrength;
@@ -577,17 +642,34 @@ function createBreakMissionRequest(
         amount: ship.undamagedAmount + ship.damagedAmount
       })),
       distance,
-      1,
+      ATTACK_FUEL_RESERVES,
       originPlanet.tech.fusionDriveLevel,
-      originPlanet.tech.hyperspaceTechnologyLevel
+      originPlanet.tech.hyperspaceTechnologyLevel,
+      originPlanet.tech.hyperspaceDriveLevel
     );
     if (originPlanet.localResources.deuterium < fuelCost) {
       continue;
     }
 
+    // Recover the opening cost over three raids. Use the actual force at risk,
+    // a conservative loss estimate and the most recent observed loss ratio.
+    const exposure = selection.ships.reduce((sum, ship) => {
+      const cost = SHIP_BLUEPRINTS.get(ship.type)?.cost;
+      return sum + (cost ? calculateWeightedResourceValue(cost) * ship.undamagedAmount : 0);
+    }, 0);
+    const lossShare = Math.max(targetStrength / Math.max(1, selection.combatStrength) * 0.25,
+      Math.min(0.5, target.lastAttackOwnLossRatio ?? 0));
+    const openingCost = fuelCost * 2.6 + exposure * lossShare;
+    const capacity = farmEntry.preferredPlunderTransporterCount * (SHIP_BLUEPRINTS.get(ShipType.TRANSPORTER)?.cargoCapacity ?? 0);
+    const revenue = forecastRaid(farmEntry, context.snapshot.turn, travelTurns, capacity);
+    const netValuePerSlotTurn = (revenue.value - openingCost / 3) / (2 * travelTurns);
+    if (!target.inOwnedSystem && netValuePerSlotTurn <= 0) {
+      continue;
+    }
     validPlans.push({
       kind: 'MISSION',
       phase: 'BREAK',
+      netValuePerSlotTurn,
       missionType: FleetMissionType.ATTACK,
       target,
       destinationCoordinates: { ...target.coordinates },
@@ -598,8 +680,7 @@ function createBreakMissionRequest(
       travelTurns,
       score: Math.max(
         1,
-        600
-        + Math.round((targetStrength * 2) - (travelTurns * 8) - Math.max(0, selection.combatStrength - requiredStrength))
+        Math.round(4 * netValuePerSlotTurn)
         - resolveBreakRetryScorePenalty(farmEntry, context.snapshot.turn)
         + resolvePostEarlyNeutralAttackScoreBonus(originPlanet)
       ),
@@ -619,6 +700,11 @@ function createBreakMissionRequest(
       shipNeed: null,
       preferredOriginCoordinates: { ...request.originPlanet.coordinates }
     };
+  }
+
+  // A second farm is optional. Do not divert production or relocate fleets to force it open.
+  if (!target.inOwnedSystem) {
+    return { requests: [], shipNeed: null, preferredOriginCoordinates: null };
   }
 
   const relocationPlan = isBreakRetryCoolingDown
@@ -670,8 +756,8 @@ function createPlunderMissionRequest(
 
   for (const originPlanet of context.snapshot.planets) {
     const distance = calculateTravelDistance(originPlanet.coordinates, target.coordinates);
-    const travelTurns = resolveTravelTurns(originPlanet, distance);
-    const selection = buildPlunderSelection(originPlanet, farmEntry, context.snapshot.turn, travelTurns);
+    const selection = buildPlunderSelection(originPlanet, farmEntry, context.snapshot.turn, resolveTravelTurns(originPlanet, distance));
+    const travelTurns = resolveTravelTurns(originPlanet, distance, selection.ships);
     if (selection.cargoCapacity > bestCargoCapacity) {
       bestCargoCapacity = selection.cargoCapacity;
       closestOrigin = originPlanet;
@@ -687,15 +773,21 @@ function createPlunderMissionRequest(
         amount: ship.undamagedAmount + ship.damagedAmount
       })),
       distance,
-      1,
+      ATTACK_FUEL_RESERVES,
       originPlanet.tech.fusionDriveLevel,
-      originPlanet.tech.hyperspaceTechnologyLevel
+      originPlanet.tech.hyperspaceTechnologyLevel,
+      originPlanet.tech.hyperspaceDriveLevel
     );
     if (originPlanet.localResources.deuterium < fuelCost) {
       continue;
     }
 
-    const estimatedLoot = resolveLootAtArrival(farmEntry, context.snapshot.turn, travelTurns);
+    const forecast = forecastRaid(farmEntry, context.snapshot.turn, travelTurns, selection.cargoCapacity);
+    const netValuePerSlotTurn = (forecast.value - fuelCost * 2.6) / (2 * travelTurns);
+    if (netValuePerSlotTurn <= 0 || (farmEntry.lastSuccessfulPlunderTurn !== null
+      && forecast.amount < MIN_REPEAT_LOAD * Math.min(selection.cargoCapacity, resolveMaxFullLoot(farmEntry)))) {
+      continue;
+    }
     validPlans.push({
       kind: 'MISSION',
       phase: 'PLUNDER',
@@ -704,14 +796,11 @@ function createPlunderMissionRequest(
       destinationCoordinates: { ...target.coordinates },
       originPlanet,
       ships: selection.ships,
-      expectedLoot: estimatedLoot,
+      expectedLoot: forecast.amount,
+      netValuePerSlotTurn,
       travelDistance: distance,
       travelTurns,
-      score: Math.max(
-        1,
-        Math.round((estimatedLoot - (travelTurns * 6)) * resolvePostEarlyPlunderScoreMultiplier(originPlanet))
-        + resolveOpenedFarmReuseScoreBonus(farmEntry, context.snapshot.turn)
-      ),
+      score: Math.max(1, Math.round(4 * netValuePerSlotTurn * resolvePostEarlyPlunderScoreMultiplier(originPlanet))),
       stagingPlanet: null,
       moveRole: null
     });
@@ -729,7 +818,8 @@ function createPlunderMissionRequest(
 
   return {
     request: null,
-    shipNeed: createPlunderShipNeed(context, target, farmEntry, bestCargoCapacity, bestEscortCount, closestOrigin)
+    shipNeed: bestCargoCapacity > 0 && bestEscortCount > 0 ? null
+      : createPlunderShipNeed(context, target, farmEntry, bestCargoCapacity, bestEscortCount, closestOrigin)
   };
 }
 
@@ -751,7 +841,8 @@ function selectSpyOrigin(
         travelDistance,
         1,
         originPlanet.tech.fusionDriveLevel,
-        originPlanet.tech.hyperspaceTechnologyLevel
+        originPlanet.tech.hyperspaceTechnologyLevel,
+        originPlanet.tech.hyperspaceDriveLevel
       );
       return {
         originPlanet,
@@ -1139,7 +1230,10 @@ function buildPlunderSelection(
   }
 
   const desiredTransporters = Math.max(MIN_FARM_TRANSPORTER_COUNT, farmEntry.preferredPlunderTransporterCount);
-  const desiredCargoCapacity = desiredTransporters * (SHIP_BLUEPRINTS.get(ShipType.TRANSPORTER)?.cargoCapacity ?? 0);
+  const desiredCargoCapacity = Math.min(
+    resolveLootAtArrival(farmEntry, currentTurn, travelTurns),
+    desiredTransporters * (SHIP_BLUEPRINTS.get(ShipType.TRANSPORTER)?.cargoCapacity ?? 0)
+  );
   const cargoSelection = buildPlunderCargoSelection(originPlanet, desiredCargoCapacity);
   if (cargoSelection.ships.length <= 0 || cargoSelection.cargoCapacity <= 0) {
     return { ships: [], cargoCapacity: 0, combatEscortCount: 1 };
@@ -1880,6 +1974,22 @@ function estimateDefenceCombatPower(defenceType: DefenceTypeT): number {
   return weaponPower + (blueprint.hullPointsCapacity / 15) + (blueprint.shieldCapacity / 10);
 }
 
+function forecastRaid(
+  entry: BotMemoryV2StrategicMilitaryFarmLedgerEntry,
+  currentTurn: number,
+  travelTurns: number,
+  capacity: number
+): { amount: number; value: number } {
+  const amount = Math.min(capacity, resolveLootAtArrival(entry, currentTurn, travelTurns));
+  if (!hasFarmResourceModel(entry)) {
+    // With no resource composition, value unknown cargo at the cheapest resource.
+    return { amount, value: amount };
+  }
+  const stock = estimateFarmResourcesAtTurn(entry, currentTurn + travelTurns);
+  const total = stock.metal + stock.crystal + stock.deuterium;
+  return { amount, value: amount * calculateWeightedResourceValue(stock) / Math.max(1, total) };
+}
+
 function resolveLootAtArrival(
   farmEntry: BotMemoryV2StrategicMilitaryFarmLedgerEntry,
   currentTurn: number,
@@ -1974,7 +2084,7 @@ function createMissionProposal(
     summary,
     planetId: request.originPlanet.planetId,
     targetCoordinates: { ...request.destinationCoordinates },
-    expectedValue: Math.max(1, Math.round(request.expectedLoot + request.score)),
+    expectedValue: Math.max(1, Math.round(request.score)),
     urgency: request.phase === 'INTEL' ? 52 : request.missionType === FleetMissionType.MOVE ? 79 : request.phase === 'BREAK' ? 86 : 91,
     risk: request.phase === 'INTEL' ? 6 : request.missionType === FleetMissionType.MOVE ? 12 : request.phase === 'BREAK' ? 24 : 15,
     confidence: request.phase === 'INTEL' ? 78 : request.missionType === FleetMissionType.MOVE ? 71 : request.phase === 'BREAK' ? 67 : 73,
@@ -2003,7 +2113,8 @@ function createMissionProposal(
       travelDistance: request.travelDistance,
       travelTurns: request.travelTurns,
       expectedLoot: request.expectedLoot,
-      neutralTarget: request.target.isNeutral
+      netValuePerSlotTurn: request.netValuePerSlotTurn ?? null,
+      neutralTarget: request.target.inOwnedSystem || request.target.hasEspionageReport ? request.target.isNeutral : null
     }
   };
 }
@@ -2105,6 +2216,11 @@ function selectMissionRequestsForCap(
     return count;
   };
 
+  // With only one slot, compare an optional opening against repeating an existing raid.
+  if (remainingCap === 1 && reservation.availableBreakSlots > 0 && breakRequests[0]
+    && plunderRequests[0] && compareMissionRequests(breakRequests[0], plunderRequests[0]) < 0) {
+    return [breakRequests[0]];
+  }
   takeRequests(plunderRequests, reservation.availablePlunderSlots);
 
   const availableBreakBudget = Math.min(
@@ -2189,7 +2305,8 @@ function resolveFarmMissionReservation(
       1 + Math.max(0, reservedOperationSlots - 2),
       Math.min(openedActionableFarmCount, reservedOperationSlots)
     );
-  const baseReservedBreakSlots = reservedOperationSlots >= 2 ? 1 : 0;
+  const baseReservedBreakSlots = reservedOperationSlots >= 2
+    || (missionCap === 1 && actionableFarmCount > openedActionableFarmCount) ? 1 : 0;
   const availableIntelSlots = Math.max(0, RESERVED_FARM_INTEL_SLOTS - activeFarmIntelMissionCount);
   const availableBreakSlots = Math.max(0, Math.min(MAX_ACTIVE_BREAK_FLEETS, baseReservedBreakSlots) - activeFarmBreakMissionCount);
   const availablePlunderSlots = Math.max(0, baseReservedPlunderSlots - activeFarmPlunderMissionCount);
@@ -2210,7 +2327,7 @@ function resolveMissionRequestCap(context: BotSubsystemContext): number {
   const baseCap = Math.floor(context.snapshot.empire.imperiumFleetCap * STRATEGIC_MILITARY_AVAILABILITY)
     + context.snapshot.empire.ownedPlanetCount;
   if (!shouldReserveFleetSlotForColonization(context)) {
-    return Math.max(0, baseCap);
+    return Math.max(0, Math.min(baseCap, context.snapshot.empire.maxActiveFleetCount - context.snapshot.empire.activeFleetCount));
   }
 
   const availableFleetSlots = Math.max(
@@ -2375,12 +2492,17 @@ function getBuildingLevel(planet: BotPlanetSnapshot, buildingType: BuildingTypeT
   }
 }
 
-function resolveTravelTurns(originPlanet: BotPlanetSnapshot, distance: number): number {
+function resolveTravelTurns(
+  originPlanet: BotPlanetSnapshot,
+  distance: number,
+  ships: MissionRequest['ships'] = []
+): number {
   return fleetTravelTurnsForDistance(
     distance,
     originPlanet.tech.fusionDriveLevel,
     originPlanet.tech.hyperspaceDriveLevel,
-    0
+    originPlanet.tech.gravitonTechnologyLevel,
+    ships.map(ship => ({ type: ship.type, amount: ship.undamagedAmount + ship.damagedAmount }))
   );
 }
 
@@ -2439,9 +2561,10 @@ function hasEnoughDeuteriumForSelection(
       amount: ship.undamagedAmount + ship.damagedAmount
     })),
     distance,
-    1,
+    ATTACK_FUEL_RESERVES,
     originPlanet.tech.fusionDriveLevel,
-    originPlanet.tech.hyperspaceTechnologyLevel
+    originPlanet.tech.hyperspaceTechnologyLevel,
+    originPlanet.tech.hyperspaceDriveLevel
   );
   return originPlanet.localResources.deuterium >= fuelCost;
 }
@@ -2486,7 +2609,7 @@ function countActionableFarms(
 ): number {
   const actionable = new Set<string>();
   for (const target of targets) {
-    if (!target.isNeutral || !target.inOwnedSystem || target.hasForeignGuard) {
+    if (!target.isNeutral || target.hasForeignGuard) {
       continue;
     }
     const entry = resolveFarmLedgerEntry(farmLedger, target.coordinates);
@@ -2510,7 +2633,7 @@ function countOpenedActionableFarms(
 ): number {
   const opened = new Set<string>();
   for (const target of targets) {
-    if (!target.isNeutral || !target.inOwnedSystem || target.hasForeignGuard) {
+    if (!target.isNeutral || target.hasForeignGuard) {
       continue;
     }
     const entry = resolveFarmLedgerEntry(farmLedger, target.coordinates);
@@ -2658,10 +2781,12 @@ function updateFarmLedgerEntryFromTarget(
     target.lastPlunderTurn !== null
     && (entry.lastSuccessfulPlunderTurn === null || target.lastPlunderTurn > entry.lastSuccessfulPlunderTurn)
   ) {
-    const estimatedResourcesAtPlunder = estimateFarmResourcesAtTurn(entry, target.lastPlunderTurn);
+    // A newer scan already includes this raid. Never roll it back to an older report.
     const stolenResources = target.latestPlunderedResources ?? emptyResources();
-    entry.lastObservedResources = subtractResources(estimatedResourcesAtPlunder, stolenResources);
-    entry.lastResourceObservationTurn = target.lastPlunderTurn;
+    if (entry.lastResourceObservationTurn !== null && entry.lastResourceObservationTurn < target.lastPlunderTurn) {
+      entry.lastObservedResources = subtractResources(estimateFarmResourcesAtTurn(entry, target.lastPlunderTurn), stolenResources);
+      entry.lastResourceObservationTurn = target.lastPlunderTurn;
+    }
     entry.lastSuccessfulPlunderTurn = target.lastPlunderTurn;
     entry.preferredPlunderTransporterCount = resolvePlunderTransporterAdjustment(entry, stolenResources);
   }
@@ -2854,7 +2979,7 @@ function resolveEstimatedNextGoodAttackTurn(
     return null;
   }
 
-  const targetLootThreshold = Math.min(maxLoot, Math.ceil(Math.max(1, availableCargoCapacity) * 0.5));
+  const targetLootThreshold = Math.min(maxLoot, Math.ceil(Math.max(1, availableCargoCapacity) * MIN_REPEAT_LOAD));
   const plunderPercent = Math.max(0.01, Math.max(0, 80 - entry.knownBunkerReductionPercent) / 100);
   const targetResourceThreshold = Math.ceil(targetLootThreshold / plunderPercent);
   const maxStoredResources = entry.knownStorageCapacity.metal

@@ -23,6 +23,7 @@ import {
   SHIP_BLUEPRINTS,
   TECHNOLOGY_BLUEPRINTS
 } from '../../../game-commands/command-helpers.js';
+import { calculateWeightedResourceValue } from '../../supervisor/bot-supervisor-scoring.js';
 import { resolveModule } from '../../../esm-module.js';
 import {
   resolveBudgetWindowForAvgIndustry,
@@ -1828,11 +1829,10 @@ function resolveProductionOrderAmount(
     return 1;
   }
 
-  const localIncomeTotal = planet.economy.income.metal + planet.economy.income.crystal + planet.economy.income.deuterium;
   const budgetEnvelope = resolveWarfareProductionBudgetEnvelope(context, planet);
   const deterministicShare = resolveDeterministicOrderFactor(planet, shipType);
   const targetBudget = Math.max(1, Math.floor(budgetEnvelope * deterministicShare));
-  const totalCost = Math.max(1, Math.floor(blueprint.cost.getTotalResourceAmount()));
+  const totalCost = Math.max(1, calculateWeightedResourceValue(blueprint.cost));
 
   const budgetAmount = Math.max(1, Math.floor(targetBudget / totalCost));
   const localCruiserBaselineDeficit = shipType === ShipType.CRUISER
@@ -1849,7 +1849,7 @@ function resolveWarfareProductionBudgetEnvelope(
   context: BotSubsystemContext,
   planet: BotPlanetSnapshot
 ): number {
-  const localIncomeTotal = planet.economy.income.metal + planet.economy.income.crystal + planet.economy.income.deuterium;
+  const localIncomeTotal = calculateWeightedResourceValue(planet.economy.income);
   const planetKey = toCoordinatesKey(planet.coordinates);
   const weightEntry = context.memory.weightManager.planets.find((entry) => toCoordinatesKey(entry.coordinates) === planetKey);
   const economicWeight = Math.max(0, weightEntry?.economicWeight ?? 50);

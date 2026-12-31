@@ -21,8 +21,8 @@ describe('BotBrainV2 resource concentration reservations', () => {
       travelTurns: 3,
       fleetSlotsUsed: 1,
       missionType: FleetMissionType.TRANSPORT,
-      originCoordinates: { x: 0, y: 0, z: 1 },
-      targetCoordinates: { x: 0, y: 0, z: 2 }
+      originCoordinates: { x: 0, y: 0, z: 0 },
+      targetCoordinates: { x: 0, y: 0, z: 1 }
     };
 
     recordIncomingResourceReservations(memory, [proposal], [outcome], 10);

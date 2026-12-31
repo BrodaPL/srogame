@@ -48,8 +48,7 @@ import {
   resolveOriginSmallPayloadCandidates,
   resolveSelectionHangarCapacity as resolveSharedSelectionHangarCapacity,
   resolveSelectionPayloadSize,
-  resolveSmallPayloadStock,
-  shipTypeHasBombardmentWeapons
+  resolveSmallPayloadStock
 } from '../../ship-payload-planning.js';
 import { resolveModule } from '../../../esm-module.js';
 
@@ -148,10 +147,6 @@ type CombatShipSelection = {
     damagedAmount: number;
   }>;
   combatStrength: number;
-};
-
-type BombardmentShipSelection = CombatShipSelection & {
-  hasBombardmentShip: boolean;
 };
 
 type AttackMissionRequest = {
@@ -571,7 +566,7 @@ export class BotStrategicDiplomaticSubsystem implements BotSubsystem {
         diplomaticRaidPauseThreshold: combatPlanning.debug.raidPauseThreshold,
         averageWarAdvantageLevel: combatPlanning.debug.averageWarAdvantageLevel,
         // TODO: Later phases should add tributes / bribes / negotiated payments to influence diplomacy.
-        // TODO: Clarify whether allied Jump Gate travel should also reduce diplomatic MOVE / ARMAMENT_DELIVERY ETA like own Jump Gate travel.
+        // TODO: Clarify whether allied Jump Gate travel should also reduce diplomatic MOVE ETA like own Jump Gate travel.
         futureTributePressure: false
       }
     };
@@ -2442,14 +2437,13 @@ function createBombardmentPlanFromOrigin(
     resolvePayloadTargetProfile(faction)
   );
   bombardmentShips.combatStrength += smallPayloadStrength;
-  const hasBombardCapability = bombardmentShips.hasBombardmentShip
-    || carriedBombs.length > 0
-    || bombardmentShips.ships.some((ship) => shipTypeHasBombardmentWeapons(ship.type));
+  const hasBombardCapability = bombardmentShips.ships.some(ship =>
+    SHIP_BLUEPRINTS.get(ship.type)?.purposes.has(ShipPurpose.BOMBER)
+  );
   if (!hasBombardCapability || bombardmentShips.combatStrength < requiredStrength) {
     return null;
   }
 
-  const useJumpGate = canUseOwnJumpGate(originPlanet, targetPlanet.coordinates, context.snapshot.planets);
   const siegeRisk = missionType === FleetMissionType.SIEGE
     ? estimateSiegeRisk(faction, targetPlanet, bombardmentShips.combatStrength)
     : 0;
@@ -2463,7 +2457,7 @@ function createBombardmentPlanFromOrigin(
     requiredStrength,
     selectedStrength: bombardmentShips.combatStrength,
     travelDistance: distance,
-    travelTurns: useJumpGate ? 1 : travelTurns,
+    travelTurns,
     score: Math.max(
       1,
       520
@@ -2805,7 +2799,9 @@ function createArmamentDeliveryRequestForTarget(
         undamagedAmount: 1,
         damagedAmount: 0
       }]);
-      const carriedSupport = resolveArmamentDeliverySupportShips(originPlanet, carrier.hangarCapacity);
+      const bombSize = carriedBombs.reduce((sum, bomb) =>
+        sum + bomb.amount * (DEFENCE_BLUEPRINTS.get(bomb.type)?.size ?? 1), 0);
+      const carriedSupport = resolveArmamentDeliverySupportShips(originPlanet, carrier.hangarCapacity - bombSize);
       if (carriedBombs.length <= 0 && carriedSupport.length <= 0) {
         return null;
       }
@@ -2818,7 +2814,8 @@ function createArmamentDeliveryRequestForTarget(
       if (!hasEnoughDeuteriumForShips(originPlanet, ships, distance)) {
         return null;
       }
-      const useJumpGate = targetKind === 'OWN' && canUseOwnJumpGate(originPlanet, targetCoordinates, context.snapshot.planets);
+      const useJumpGate = isJumpGateMissionAllowed(FleetMissionType.ARMAMENT_DELIVERY)
+        && targetKind === 'OWN' && canUseOwnJumpGate(originPlanet, targetCoordinates, context.snapshot.planets);
       return {
         missionType: FleetMissionType.ARMAMENT_DELIVERY,
         targetKind,
@@ -2934,7 +2931,7 @@ function selectBombardmentShipsForStrength(
   originPlanet: BotPlanetSnapshot,
   requiredStrength: number,
   distance: number
-): BombardmentShipSelection {
+): CombatShipSelection {
   const combatCandidates = Object.entries(originPlanet.ships.undamagedCountByType)
     .map(([type, amount]) => {
       const shipType = type as ShipType;
@@ -2962,12 +2959,11 @@ function selectBombardmentShipsForStrength(
       || left.type.localeCompare(right.type)
     );
   if (combatCandidates.length <= 0) {
-    return { ships: [], combatStrength: 0, hasBombardmentShip: false };
+    return { ships: [], combatStrength: 0 };
   }
 
-  const selection: BombardmentShipSelection['ships'] = [];
+  const selection: CombatShipSelection['ships'] = [];
   let totalStrength = 0;
-  let hasBombardmentShip = false;
   for (const candidate of combatCandidates) {
     for (let used = 0; used < candidate.amount; used += 1) {
       const nextSelection = selection.map((ship) => ({ ...ship }));
@@ -2986,12 +2982,10 @@ function selectBombardmentShipsForStrength(
       }
       selection.splice(0, selection.length, ...nextSelection);
       totalStrength += candidate.combatPower;
-      hasBombardmentShip = hasBombardmentShip || candidate.bombardmentPower > 0;
       if (totalStrength >= requiredStrength) {
         return {
           ships: selection,
-          combatStrength: totalStrength,
-          hasBombardmentShip
+          combatStrength: totalStrength
         };
       }
     }
@@ -2999,8 +2993,7 @@ function selectBombardmentShipsForStrength(
 
   return {
     ships: selection,
-    combatStrength: totalStrength,
-    hasBombardmentShip
+    combatStrength: totalStrength
   };
 }
 
@@ -3064,7 +3057,9 @@ function selectCarryableBombPayload(
   originPlanet: BotPlanetSnapshot,
   selectedShips: CombatShipSelection['ships']
 ): Array<{ type: DefenceType; amount: number }> {
-  const remainingCapacity = resolveSelectionHangarCapacity(selectedShips);
+  const remainingCapacity = resolveSharedSelectionHangarCapacity(selectedShips.filter(ship =>
+    SHIP_BLUEPRINTS.get(ship.type)?.purposes.has(ShipPurpose.BOMBER)
+  ));
   if (remainingCapacity <= 0) {
     return [];
   }
@@ -6871,7 +6866,7 @@ function createBombardmentMissionProposal(
       ships: request.ships.map((ship) => ({ ...ship })),
       carriedBombs: request.carriedBombs.map((bomb) => ({ ...bomb })),
       cargo: emptyResources(),
-      useJumpGate: request.travelTurns === 1 && request.travelDistance > 0 && request.originPlanet.economy.jumpGateLevel > 0,
+      useJumpGate: false,
       bombardmentPriorities: null
     },
     blockers: [],
@@ -7162,7 +7157,8 @@ function selectCombatShipsForStrength(
       && entry.type !== ShipType.COLONIZER
     )
     .sort((left, right) =>
-      right.power - left.power
+      Number(SHIP_BLUEPRINTS.get(right.type)?.canJump) - Number(SHIP_BLUEPRINTS.get(left.type)?.canJump)
+      || right.power - left.power
       || left.type.localeCompare(right.type)
     );
   if (combatCandidates.length <= 0) {
@@ -7183,6 +7179,9 @@ function selectCombatShipsForStrength(
           undamagedAmount: 1,
           damagedAmount: 0
         });
+      }
+      if (resolveSelectionPayloadSize(nextSelection) > resolveSharedSelectionHangarCapacity(nextSelection)) {
+        break;
       }
       if (!hasEnoughDeuteriumForShips(originPlanet, nextSelection, distance)) {
         break;
@@ -7255,13 +7254,6 @@ function resolveSelectionCargoCapacity(
 ): number {
   return ships.reduce((total, ship) =>
     total + ((SHIP_BLUEPRINTS.get(ship.type)?.cargoCapacity ?? 0) * (ship.undamagedAmount + ship.damagedAmount)), 0);
-}
-
-function resolveSelectionHangarCapacity(
-  ships: Array<{ type: ShipType; undamagedAmount: number; damagedAmount: number }>
-): number {
-  return ships.reduce((total, ship) =>
-    total + ((SHIP_BLUEPRINTS.get(ship.type)?.hangarCapacity ?? 0) * ship.undamagedAmount), 0);
 }
 
 function selectSpyOrigin(

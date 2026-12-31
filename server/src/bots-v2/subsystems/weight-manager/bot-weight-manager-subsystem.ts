@@ -297,7 +297,7 @@ function countFarmStatuses(
   const actionableKeys = new Set<string>();
 
   for (const target of targets) {
-    if (!target.isNeutral || !target.inOwnedSystem) {
+    if (!target.isNeutral || (!target.inOwnedSystem && !target.hasEspionageReport)) {
       continue;
     }
 

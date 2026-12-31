@@ -1521,18 +1521,7 @@ function createSimulationState(planet: BotPlanetSnapshot): SimulatedState {
       [BuildingType.RESEARCH_LAB, planet.economy.researchLabLevel],
       [BuildingType.BUNKER_NETWORK, planet.defense.bunkerLevel]
     ]),
-    techLevels: new Map<TechnologyTypeT, number>([
-      [TechnologyType.ENERGY_TECHNOLOGY, planet.tech.energyTechnologyLevel],
-      [TechnologyType.MATERIAL_TECHNOLOGY, planet.tech.materialTechnologyLevel],
-      [TechnologyType.ADAPTIVE_TECHNOLOGY, planet.tech.adaptiveTechnologyLevel],
-      [TechnologyType.COMPUTER_TECHNOLOGY, planet.tech.computerTechnologyLevel],
-      [TechnologyType.INTERGALACTIC_RESEARCH_NETWORK, planet.tech.intergalacticResearchNetworkLevel],
-      [TechnologyType.SHIELDING_TECHNOLOGY, planet.tech.shieldingTechnologyLevel],
-      [TechnologyType.ARMOUR_TECHNOLOGY, planet.tech.armourTechnologyLevel],
-      [TechnologyType.RAILGUNS_WEAPONS, planet.tech.railgunsWeaponsLevel],
-      [TechnologyType.BEAMS_WEAPONS, planet.tech.beamsWeaponsLevel],
-      [TechnologyType.MISSILES_WEAPONS, planet.tech.missilesWeaponsLevel]
-    ])
+    techLevels: new Map(Object.values(TechnologyType).map(type => [type, getTechnologyLevel(planet, type)]))
   };
 }
 
@@ -1735,31 +1724,27 @@ function getBuildingLevel(planet: BotPlanetSnapshot, buildingType: BuildingTypeT
   }
 }
 
+const techLevelFields = {
+  [TechnologyType.ENERGY_TECHNOLOGY]: 'energyTechnologyLevel',
+  [TechnologyType.MATERIAL_TECHNOLOGY]: 'materialTechnologyLevel',
+  [TechnologyType.ADAPTIVE_TECHNOLOGY]: 'adaptiveTechnologyLevel',
+  [TechnologyType.COMPUTER_TECHNOLOGY]: 'computerTechnologyLevel',
+  [TechnologyType.INTERGALACTIC_RESEARCH_NETWORK]: 'intergalacticResearchNetworkLevel',
+  [TechnologyType.SHIELDING_TECHNOLOGY]: 'shieldingTechnologyLevel',
+  [TechnologyType.ARMOUR_TECHNOLOGY]: 'armourTechnologyLevel',
+  [TechnologyType.RAILGUNS_WEAPONS]: 'railgunsWeaponsLevel',
+  [TechnologyType.BEAMS_WEAPONS]: 'beamsWeaponsLevel',
+  [TechnologyType.MISSILES_WEAPONS]: 'missilesWeaponsLevel',
+  [TechnologyType.ASTROPHYSICS_TECHNOLOGY]: 'astrophysicsTechnologyLevel',
+  [TechnologyType.ESPIONAGE_TECHNOLOGY]: 'espionageTechnologyLevel',
+  [TechnologyType.HYPERSPACE_TECHNOLOGY]: 'hyperspaceTechnologyLevel',
+  [TechnologyType.GRAVITON_TECHNOLOGY]: 'gravitonTechnologyLevel',
+  [TechnologyType.FUSION_DRIVE]: 'fusionDriveLevel',
+  [TechnologyType.HYPERSPACE_DRIVE]: 'hyperspaceDriveLevel'
+} satisfies Record<TechnologyTypeT, keyof BotPlanetSnapshot['tech']>;
+
 function getTechnologyLevel(planet: BotPlanetSnapshot, technologyType: TechnologyTypeT): number {
-  switch (technologyType) {
-    case TechnologyType.ENERGY_TECHNOLOGY:
-      return planet.tech.energyTechnologyLevel;
-    case TechnologyType.MATERIAL_TECHNOLOGY:
-      return planet.tech.materialTechnologyLevel;
-    case TechnologyType.ADAPTIVE_TECHNOLOGY:
-      return planet.tech.adaptiveTechnologyLevel;
-    case TechnologyType.COMPUTER_TECHNOLOGY:
-      return planet.tech.computerTechnologyLevel;
-    case TechnologyType.INTERGALACTIC_RESEARCH_NETWORK:
-      return planet.tech.intergalacticResearchNetworkLevel;
-    case TechnologyType.SHIELDING_TECHNOLOGY:
-      return planet.tech.shieldingTechnologyLevel;
-    case TechnologyType.ARMOUR_TECHNOLOGY:
-      return planet.tech.armourTechnologyLevel;
-    case TechnologyType.RAILGUNS_WEAPONS:
-      return planet.tech.railgunsWeaponsLevel;
-    case TechnologyType.BEAMS_WEAPONS:
-      return planet.tech.beamsWeaponsLevel;
-    case TechnologyType.MISSILES_WEAPONS:
-      return planet.tech.missilesWeaponsLevel;
-    default:
-      return 0;
-  }
+  return planet.tech[techLevelFields[technologyType]];
 }
 
 function normalizeResources(resources: { metal: number; crystal: number; deuterium: number }): ResourceAmounts {

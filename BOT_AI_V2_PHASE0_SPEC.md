@@ -342,6 +342,15 @@ Notes:
 - strict benchmark artifacts include `resource-concentration-summary.json`; it is derived from V2 proposal debug payloads and tracks old-planet/expensive-research concentration signals, target selections, transports, incoming reservations, expired reservations, matching investments, and active locked resources
 - TODO: Do not tune resource-concentration thresholds, source reserves, follow-up transport cadence, or target replacement rules from `benchmark16x16` alone. Add a deterministic high-industry concentration benchmark first, because the regular 170-turn benchmark can complete with zero concentration signals.
 
+## Current PvE runtime contracts
+
+- Defensive reads all technology levels from the planet snapshot. Strategic Diplomatic obeys mission-specific Jump Gate permissions, bomber purposes and available hangar capacity.
+- A Strategic Military SPY proposal becomes SPY_SENT only after a successful launch with a fleet ID. The optional lastSpyFleetId persists in V2 memory. Existing saves without this field normalize to null.
+- External scouting uses a maximum coordinate distance of 7, a four-turn cooldown, at least two spare slots and one additional target. The bot checks guard, intel and active mission state before sending an attack. Repeat raids require positive expected net value and at least 25% of the smaller of selected cargo capacity and estimated full loot. For external openings, the loss and fuel estimate is spread over three raids.
+- Research can see colonization pressure before Strategic Development emits proposals. The first-colony priority starts at T60 with two eligible targets. Later expansion keeps the T100 threshold. Warfare values income and ship orders in the same weighted units.
+- Strategic Development considers expensive building requests on old planets or at average industry level 5 and above. It subtracts cargo already in transit, splits the remaining shortage over at most three sources and respects available cargo capacity. Incoming reservations use V2 planet orders and expire at ETA + 2. Queue retries retain the requested level and deadline.
+- The simulation counts a target selection on creation and a matching investment when a successful order consumes a reservation. One investment may consume multiple shipments. The metrics do not establish that all ships returned or that all research and construction finished.
+
 ## Current V2 Runtime Flow
 
 Current flow for each bot turn:

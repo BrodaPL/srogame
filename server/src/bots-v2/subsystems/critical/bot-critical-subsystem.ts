@@ -396,18 +396,25 @@ function collectIntelDeadlockCandidates(
     return [];
   }
 
-  const producer = selectBestShipProducer(context.snapshot.planets, ShipType.SPY_PROBE);
+  if (context.snapshot.planets.some(p => p.queues.queuedShipTypes.includes(ShipType.SPY_PROBE))) {
+    return [];
+  }
+  const producer = selectBestShipProducer(context.snapshot.planets.filter(p =>
+    p.queues.shipyardQueueLength < p.power.maxShipyardQueueLength
+  ), ShipType.SPY_PROBE);
   if (!producer || hasVisibleShipProposal(context, producer, ShipType.SPY_PROBE)) {
     return [];
   }
 
-  const cost = resolveShipCost(ShipType.SPY_PROBE, 1);
+  const scoutingFarms = context.memory.strategicMilitary.farmLedger.some(entry => entry.lastSuccessfulPlunderTurn !== null);
+  const amount = scoutingFarms ? 3 : 1;
+  const cost = resolveShipCost(ShipType.SPY_PROBE, amount);
   return [createShipyardCandidate({
     blockerFamily: 'INTEL_DEADLOCK',
     blockerKey: `critical:intel:spy-probe:${toCoordinatesKey(producer.coordinates)}`,
     planet: producer,
     shipType: ShipType.SPY_PROBE,
-    amount: 1,
+    amount,
     severity: clampToHundred(55 + (context.snapshot.empire.intelCandidates.filter((entry) => entry.needsScan).length * 5)),
     urgency: 68,
     requestedResources: cost,
@@ -1001,7 +1008,10 @@ function selectCriticalCandidates(candidates: CriticalCandidate[]): CriticalCand
     }
 
     const planetKey = toCoordinatesKey(candidate.targetPlanet.coordinates);
-    if (selectedPlanets.has(planetKey)) {
+    // A storage upgrade and replacement probes use separate queues.
+    const independentProbeOrder = candidate.blockerFamily === 'INTEL_DEADLOCK'
+      && selected.every(other => other.kind === 'BUILDING');
+    if (selectedPlanets.has(planetKey) && !independentProbeOrder) {
       continue;
     }
 

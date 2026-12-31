@@ -40,6 +40,19 @@ describe('bot supervisor commitments', () => {
     });
   });
 
+  it('drops a retry when another subsystem already queued the same building', () => {
+    const memory = createDefaultBotMemoryV2();
+    const supervisor = createSupervisor();
+    supervisor.decide(createSnapshot({ metal: 0, crystal: 0, deuterium: 0 }), memory, [createBuildingProposal()]);
+    const snapshot = createSnapshot({ metal: 1000, crystal: 1000, deuterium: 1000 }, { turn: 2 });
+    snapshot.planets[0].queues.queuedBuildingTypes.push(BuildingType.METAL_MINE);
+    snapshot.planets[0].queues.buildingQueueLength = 1;
+    snapshot.planets[0].power.maxBuildingQueueLength = 2;
+    const result = supervisor.decide(snapshot, memory, []);
+    expect(result.accepted).toHaveLength(0);
+    expect(memory.supervisor.pendingCommitments[0]?.cancelReason).toBe('building_already_queued');
+  });
+
   it('accepts affordable queue proposals on owned planets', () => {
     const decision = createSupervisor().decide(
       createSnapshot({ metal: 1000, crystal: 1000, deuterium: 1000 }),
@@ -251,6 +264,20 @@ describe('bot supervisor commitments', () => {
     });
   });
 
+  it('does not spend outgoing cargo a second time on a local building', () => {
+    const shipment = createFleetProposal(FleetMissionType.TRANSPORT, ShipType.TRANSPORTER, { expectedValue: 50000 });
+    shipment.requestPayload.cargo = { metal: 80, crystal: 0, deuterium: 0 };
+    const decision = createSupervisor().decide(
+      createSnapshot({ metal: 100, crystal: 100, deuterium: 1000 }, {
+        maxActiveFleetCount: 3, ships: { [ShipType.TRANSPORTER]: 1 }
+      }),
+      createDefaultBotMemoryV2(),
+      [shipment, createBuildingProposal({ requestedResources: { metal: 50, crystal: 0, deuterium: 0 } })]
+    );
+    expect(decision.accepted.map(p => p.kind)).toEqual(['FLEET_MISSION']);
+    expect(decision.pending.map(p => p.kind)).toEqual(['BUILDING']);
+  });
+
   it('rejects fleet missions that lack enough deuterium for cargo and fuel', () => {
     const decision = createSupervisor().decide(
       createSnapshot(
@@ -365,7 +392,7 @@ describe('bot supervisor commitments', () => {
     expect(decision.pending.map((proposal) => proposal.proposalId)).toEqual(['unrelated']);
   });
 
-  it('allows the matching concentration investment to spend locked resources', () => {
+  it.each([false, true])('unlocks only the matching investment, including on retry (%s)', retry => {
     const memory = createDefaultBotMemoryV2();
     memory.supervisor.incomingResourceReservations.push({
       reservationKey: 'reservation',
@@ -384,23 +411,30 @@ describe('bot supervisor commitments', () => {
       active: true
     });
 
-    const decision = createSupervisor().decide(
+    const matching = createBuildingProposal({
+      proposalId: 'matching',
+      dedupeKey: 'strategic-development:building:0:0:1:Metal Mine',
+      subsystemId: 'STRATEGIC_DEVELOPMENT',
+      requestedResources: { metal: 300, crystal: 0, deuterium: 0 },
+      requestPayload: { x: 0, y: 0, z: 1, buildingType: BuildingType.METAL_MINE },
+      debug: {
+        finalBuildingType: BuildingType.METAL_MINE,
+        finalLevel: 2
+      }
+    });
+    const supervisor = createSupervisor();
+    if (retry) {
+      const first = supervisor.decide(
+        createSnapshot({ metal: 50, crystal: 1000, deuterium: 1000 }, { turn: 1 }), memory, [matching]
+      );
+      expect(first.pending).toHaveLength(1);
+    }
+    const decision = supervisor.decide(
       createSnapshot({ metal: 700, crystal: 1000, deuterium: 1000 }, { turn: 2 }),
-      memory,
-      [createBuildingProposal({
-        proposalId: 'matching',
-        dedupeKey: 'strategic-development:building:0:0:1:Metal Mine',
-        subsystemId: 'STRATEGIC_DEVELOPMENT',
-        requestedResources: { metal: 300, crystal: 0, deuterium: 0 },
-        requestPayload: { x: 0, y: 0, z: 1, buildingType: BuildingType.METAL_MINE },
-        debug: {
-          finalBuildingType: BuildingType.METAL_MINE,
-          finalLevel: 2
-        }
-      })]
+      memory, retry ? [] : [matching]
     );
 
-    expect(decision.accepted.map((proposal) => proposal.proposalId)).toEqual(['matching']);
+    expect(decision.accepted.map(proposal => proposal.dedupeKey)).toEqual([matching.dedupeKey]);
   });
 
   it('rejects non-colonize fleets that lack enough deuterium for cargo and fuel', () => {
@@ -595,6 +629,23 @@ describe('bot supervisor commitments', () => {
 
     expect(decision.accepted).toHaveLength(1);
     expect(decision.rejected.find((entry) => entry.proposalId === 'new')).toBeUndefined();
+  });
+
+  it('keeps the original deadline and lets affordable research proceed while another project waits', () => {
+    const supervisor = createSupervisor();
+    const memory = createDefaultBotMemoryV2();
+    const blocked = createResearchProposal('blocked', 'RESEARCH', TechnologyType.ENERGY_TECHNOLOGY);
+    blocked.requestedResources.metal = 9000;
+    const available = createResearchProposal('available', 'RESEARCH', TechnologyType.MATERIAL_TECHNOLOGY);
+    const snapshot = (turn: number) => createSnapshot(
+      { metal: 1000, crystal: 1000, deuterium: 1000 }, { researchLabLevel: 1, turn }
+    );
+    supervisor.decide(snapshot(1), memory, [blocked]);
+    const decision = supervisor.decide(snapshot(2), memory, [available]);
+    expect(decision.accepted.map(p => p.proposalId)).toEqual(['available']);
+    expect(memory.supervisor.pendingCommitments[0]).toMatchObject({ proposalId: 'blocked', expiresOnTurn: 6 });
+    supervisor.decide(snapshot(7), memory, []);
+    expect(memory.supervisor.pendingCommitments[0]?.status).toBe('EXPIRED');
   });
 
   it('prefers exact same-technology overlap when competing research proposals are otherwise tied', () => {

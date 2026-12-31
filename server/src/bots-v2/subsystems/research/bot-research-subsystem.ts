@@ -1,3 +1,5 @@
+import * as technologyEffectsModule from '../../../../../src/app/models/tech/technology-effects.js';
+import { resolveModule } from '../../../esm-module.js';
 import type { Technology } from '../../../../../src/app/models/tech/technology.ts';
 import type { TechnologyType } from '../../../../../src/app/models/enums/technology-type.ts';
 import type {
@@ -10,6 +12,8 @@ import type {
 import {
   TECHNOLOGY_BLUEPRINTS
 } from '../../../game-commands/command-helpers.js';
+
+const { maxOwnedPlanets } = resolveModule(technologyEffectsModule) as typeof import('../../../../../src/app/models/tech/technology-effects.js');
 
 type ResourceAmounts = {
   metal: number;
@@ -64,6 +68,10 @@ export class BotResearchSubsystem implements BotSubsystem {
     );
     let widenedThisTurn = false;
 
+    const investment = context.memory.strategicDevelopment.activeResourceConcentrationTarget;
+    const funding = investment?.targetKind === 'RESEARCH' && investment.expiresOnTurn >= context.snapshot.turn
+      ? investment : null;
+    const adaptiveColonizationPressure = resolveAdaptiveColonizationPressure(context);
     let evaluation = evaluateBestResearchCandidate({
       snapshot: context.snapshot,
       planetsWithLabs,
@@ -71,7 +79,8 @@ export class BotResearchSubsystem implements BotSubsystem {
       activeResearchTypes,
       affordabilityWindowTurns,
       maxLabsPerTechnology,
-      adaptiveColonizationPressure: resolveAdaptiveColonizationPressure(context.priorProposals ?? [])
+      funding,
+      adaptiveColonizationPressure
     });
 
     if (
@@ -89,7 +98,8 @@ export class BotResearchSubsystem implements BotSubsystem {
         activeResearchTypes,
         affordabilityWindowTurns,
         maxLabsPerTechnology,
-        adaptiveColonizationPressure: resolveAdaptiveColonizationPressure(context.priorProposals ?? [])
+        funding,
+        adaptiveColonizationPressure
       });
     }
 
@@ -131,6 +141,7 @@ export class BotResearchSubsystem implements BotSubsystem {
 }
 
 function evaluateBestResearchCandidate(input: {
+  funding: BotSubsystemContext['memory']['strategicDevelopment']['activeResourceConcentrationTarget'];
   snapshot: BotSubsystemContext['snapshot'];
   planetsWithLabs: BotPlanetSnapshot[];
   availableMainLabs: BotPlanetSnapshot[];
@@ -143,6 +154,7 @@ function evaluateBestResearchCandidate(input: {
   };
 }): ResearchEvaluation {
   let bestCandidate: ResearchCandidate | null = null;
+  let fundedCandidate: ResearchCandidate | null = null;
   let bestConcentrationCandidate: ResearchCandidate | null = null;
   let availableTechnologyCount = 0;
   let blockedByBuildingRequirementsCount = 0;
@@ -210,6 +222,11 @@ function evaluateBestResearchCandidate(input: {
         continue;
       }
 
+      if (affordabilityEta === 0 && input.funding?.technologyType === technology.type
+        && input.funding.nextLevel === nextLevel
+        && toCoordinatesKey(input.funding.targetCoordinates) === toCoordinatesKey(mainPlanet.coordinates)) {
+        fundedCandidate = candidate;
+      }
       candidatePairCount += 1;
       if (!bestCandidate || compareCandidates(candidate, bestCandidate) < 0) {
         bestCandidate = candidate;
@@ -218,7 +235,7 @@ function evaluateBestResearchCandidate(input: {
   }
 
   return {
-    bestCandidate,
+    bestCandidate: fundedCandidate ?? bestCandidate,
     bestConcentrationCandidate,
     availableTechnologyCount,
     blockedByBuildingRequirementsCount,
@@ -341,13 +358,24 @@ function resolveResourceShortage(
   };
 }
 
-function resolveAdaptiveColonizationPressure(priorProposals: BotProposal[]): {
+function resolveAdaptiveColonizationPressure(context: BotSubsystemContext): {
   active: boolean;
   blockedCandidateCount: number;
 } {
+  // Research runs before Strategic Development. Read current scans directly,
+  // including the case where Adaptive is needed to raise the colony cap.
+  const level = Math.max(0, ...context.snapshot.planets.map(planet => planet.tech.adaptiveTechnologyLevel));
+  const candidates = context.snapshot.empire.intelCandidates.filter(candidate =>
+    !candidate.needsScan && candidate.colonizationDifficulty !== null);
+  const owned = context.snapshot.empire.ownedPlanetCount;
+  const eligible = candidates.filter(candidate => (candidate.colonizationDifficulty ?? Infinity) <= level);
+  const capBlocked = owned >= maxOwnedPlanets(level);
   let blockedCandidateCount = 0;
+  if (!context.snapshot.empire.activeColonizeFleetCount && owned < maxOwnedPlanets(level + 2) && (!eligible.length || capBlocked)) {
+    blockedCandidateCount = candidates.filter(candidate => (candidate.colonizationDifficulty ?? Infinity) <= level + 1).length;
+  }
 
-  for (const proposal of priorProposals) {
+  for (const proposal of context.priorProposals ?? []) {
     if (proposal.subsystemId !== 'STRATEGIC_DEVELOPMENT') {
       continue;
     }

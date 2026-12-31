@@ -923,7 +923,7 @@ describe('BotStrategicDiplomaticSubsystem', () => {
       createDiplomaticRelation(bot.playerId, playerEnemy.playerId, DiplomaticStatus.WAR)
     );
     enableAdvancedWarProduction(botPlanet, bot);
-    botPlanet.rBDSFTQ.ships.addUndamaged(ShipType.BATTLE_SHIP, 1);
+    botPlanet.rBDSFTQ.ships.addUndamaged(ShipType.ORBITAL_BOMBER, 1);
     botPlanet.rBDSFTQ.ships.addUndamaged(ShipType.ATMOSPHERIC_BOMBER, 2);
     botPlanet.rBDSFTQ.defences.addUndamaged(DefenceType.HEAVY_BOMB, 1);
     playerEnemyPlanet.rBDSFTQ.ships.addUndamaged(ShipType.CRUISER, 1);
@@ -942,6 +942,19 @@ describe('BotStrategicDiplomaticSubsystem', () => {
 
     expect(bombardProposal).toBeDefined();
     expect(bombs.some((bomb) => bomb.type === DefenceType.HEAVY_BOMB)).toBe(true);
+  });
+
+  it('rejects a warship carrying only bombs when no bomber hull can launch', () => {
+    const { galaxy, bot, botPlanet, playerEnemy, playerEnemyPlanet } = createStrategicDiplomaticWorld();
+    galaxy.diplomaticRelations.push(createDiplomaticRelation(bot.playerId, playerEnemy.playerId, DiplomaticStatus.WAR));
+    enableAdvancedWarProduction(botPlanet, bot);
+    botPlanet.rBDSFTQ.ships.addUndamaged(ShipType.BATTLE_SHIP, 2);
+    botPlanet.rBDSFTQ.defences.addUndamaged(DefenceType.HEAVY_BOMB, 1);
+    markPlanetScanned(bot, playerEnemy, playerEnemyPlanet, galaxy.currentTurn, { forcedReportLevel: 12 });
+    const memory = createDefaultBotMemoryV2();
+    memory.strategicDiplomatic.factionLedger.push(createFactionLedgerSeed(playerEnemy.playerId, 40));
+    const { result } = runStrategicDiplomaticSubsystem(galaxy, bot, memory);
+    expect(result.proposals.some(p => p.requestPayload.missionType === FleetMissionType.BOMBARD)).toBe(false);
   });
 
   it('does not emit bombardment below the hostility threshold even during war', () => {
@@ -1025,6 +1038,8 @@ describe('BotStrategicDiplomaticSubsystem', () => {
     enableAdvancedWarProduction(forwardHub, bot);
     botPlanet.setBuildingLevel(BuildingType.BOMB_DEPOT, 4);
     forwardHub.setBuildingLevel(BuildingType.BOMB_DEPOT, 4);
+    botPlanet.setBuildingLevel(BuildingType.JUMP_GATE, 2);
+    forwardHub.setBuildingLevel(BuildingType.JUMP_GATE, 2);
     botPlanet.rBDSFTQ.ships.addUndamaged(ShipType.CARRIER, 1);
     botPlanet.rBDSFTQ.ships.addUndamaged(ShipType.CORVETTE, 1);
     botPlanet.rBDSFTQ.defences.addUndamaged(DefenceType.SMALL_BOMB, 2);
@@ -1038,6 +1053,7 @@ describe('BotStrategicDiplomaticSubsystem', () => {
 
     expect(armamentProposal).toBeDefined();
     expect(armamentProposal?.debug.targetKind).toBe('OWN');
+    expect(armamentProposal?.requestPayload.useJumpGate).toBe(false);
   });
 
   it('emits diplomatic building and bomb-production pressure under war readiness', () => {

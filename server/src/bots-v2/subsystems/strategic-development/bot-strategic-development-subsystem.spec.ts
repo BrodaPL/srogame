@@ -223,7 +223,7 @@ describe('BotStrategicDevelopmentSubsystem', () => {
     for (const source of sourcePlanets) {
       configureDevelopedSupportSource(source);
       source.rBDSFTQ.resources = new ResourcesPack(250000, 200000, 180000);
-      source.rBDSFTQ.ships.addUndamaged(ShipType.TRANSPORTER, 100);
+      source.rBDSFTQ.ships.addUndamaged(ShipType.TRANSPORTER, 5);
     }
     setSupportShipTech(bot);
 
@@ -237,6 +237,25 @@ describe('BotStrategicDevelopmentSubsystem', () => {
     );
 
     expect(concentrationTransports).toHaveLength(3);
+  });
+
+  it('does not send the whole research deficit from every available source', () => {
+    const { galaxy, bot, targetPlanet, sourcePlanets } = createMultiSupportWorld(4);
+    configureLowIndustrySupportTarget(targetPlanet);
+    targetPlanet.rBDSFTQ.resources = new ResourcesPack(100, 100, 100);
+    for (const source of sourcePlanets) {
+      configureDevelopedSupportSource(source);
+      source.rBDSFTQ.resources = new ResourcesPack(250000, 200000, 180000);
+      source.rBDSFTQ.ships.addUndamaged(ShipType.TRANSPORTER, 100);
+    }
+    setSupportShipTech(bot);
+    const result = runStrategicDevelopmentSubsystem(galaxy, bot, [
+      createResearchConcentrationProposal(galaxy, targetPlanet, { metal: 10000, crystal: 8000, deuterium: 5000 })
+    ]);
+    const shipments = result.proposals.filter(p => p.debug.resourceConcentrationTransport);
+    expect(shipments).toHaveLength(1);
+    expect(result.debug.resourceConcentrationTargetSelected).toBe(true);
+    expect(shipments[0].requestedResources.metal).toBeGreaterThanOrEqual(9900);
   });
 
   it('reserves transport launch fuel before assigning deuterium concentration cargo', () => {
@@ -262,20 +281,26 @@ describe('BotStrategicDevelopmentSubsystem', () => {
       return;
     }
 
-    const ships = transport.requestPayload.ships.map((ship) => ({
+    const payload = transport.requestPayload as {
+      ships: Array<{ type: ShipType; undamagedAmount: number }>;
+      origin: { x: number; y: number; z: number };
+      target: { x: number; y: number; z: number };
+      cargo: { deuterium: number };
+    };
+    const ships = payload.ships.map((ship) => ({
       type: ship.type,
       amount: ship.undamagedAmount
     }));
     const fuelCost = calculateFuelCost(
       ships,
-      calculateTravelDistance(transport.requestPayload.origin, transport.requestPayload.target),
+      calculateTravelDistance(payload.origin, payload.target),
       2,
       bot.getTechLevel(TechnologyType.FUSION_DRIVE),
       bot.getTechLevel(TechnologyType.HYPERSPACE_TECHNOLOGY),
       bot.getTechLevel(TechnologyType.HYPERSPACE_DRIVE)
     );
 
-    expect((transport.requestPayload.cargo.deuterium ?? 0) + fuelCost)
+    expect((payload.cargo.deuterium ?? 0) + fuelCost)
       .toBeLessThanOrEqual(sourcePlanet.rBDSFTQ.resources.deuterium);
   });
 
@@ -653,10 +678,11 @@ describe('BotStrategicDevelopmentSubsystem', () => {
     randomSpy.mockRestore();
   });
 
-  it('forces colonization for one-planet empires after turn 100 with two valid targets', () => {
+  it.each([60, 101])('prioritizes the best first colony with two valid targets at turn %i', turn => {
     const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0.99);
     const { galaxy, bot, sourcePlanet, unownedPlanet } = createSupportWorld();
-    galaxy.currentTurn = 101;
+    bot.planets.splice(1);
+    galaxy.currentTurn = turn;
     configureDevelopedSupportSource(sourcePlanet);
     setSupportShipTech(bot);
     bot.setTechLevel(TechnologyType.ADAPTIVE_TECHNOLOGY, 3);
@@ -681,6 +707,8 @@ describe('BotStrategicDevelopmentSubsystem', () => {
     );
 
     expect(colonizeProposal).toBeDefined();
+    expect(colonizeProposal?.targetCoordinates?.z).toBe(betterTarget.basicInfo.order);
+    expect(colonizeProposal?.debug.priorityBand).toBe(1);
     randomSpy.mockRestore();
   });
 

@@ -16,7 +16,7 @@ describe('bot execution adapters', () => {
       ok: true,
       value: {
         kind: 'BUILDING',
-        command: { x: 1, y: 2, z: 3, buildingType: BuildingType.METAL_MINE }
+        command: { x: 1, y: 2, z: 2, buildingType: BuildingType.METAL_MINE }
       }
     });
   });
@@ -37,7 +37,7 @@ describe('bot execution adapters', () => {
         command: {
           x: 1,
           y: 2,
-          z: 3,
+          z: 2,
           technologyType: TechnologyType.ENERGY_TECHNOLOGY,
           helperPlanets: []
         }

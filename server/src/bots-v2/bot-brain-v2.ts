@@ -91,7 +91,8 @@ export class BotBrainV2 {
       ? new LiveQueueBotExecutor(galaxy, player.playerId, setup)
       : new NoopBotExecutor();
     const executionOutcomes = executor.executeAcceptedTasks(supervisorDecision.accepted);
-    recordExecutedSpending(memory, snapshot, supervisorDecision.accepted, executionOutcomes, galaxy.currentTurn);
+    recordLaunchedFarmSpies(memory, supervisorDecision.accepted, executionOutcomes, galaxy.currentTurn);
+    const investmentsStarted = recordExecutedSpending(memory, snapshot, supervisorDecision.accepted, executionOutcomes, galaxy.currentTurn);
     recordIncomingResourceReservations(memory, supervisorDecision.accepted, executionOutcomes, galaxy.currentTurn);
     applyRecycleHostilitySideEffects(galaxy, player, supervisorDecision.accepted, executionOutcomes, galaxy.currentTurn);
     const trace: BotDecisionTraceV2 = {
@@ -160,7 +161,7 @@ export class BotBrainV2 {
         pendingProposalIds: supervisorDecision.pending.map((proposal) => proposal.proposalId),
         rejectedCount: supervisorDecision.rejected.length,
         mode: this.flags.mode === 'LIVE' ? 'LIVE' : 'SHADOW',
-        debug: { ...supervisorDecision.debug }
+        debug: { ...supervisorDecision.debug, investmentsStarted }
       },
       executionOutcomes
     };
@@ -213,8 +214,9 @@ export function recordIncomingResourceReservations(
       targetKind,
       intentSubsystemId,
       fleetId: outcome.fleetId,
-      sourceCoordinates: { ...outcome.originCoordinates },
-      targetCoordinates: { ...outcome.targetCoordinates },
+      // Commands index planets from zero. Reservations are compared to V2 planet orders.
+      sourceCoordinates: { ...outcome.originCoordinates, z: outcome.originCoordinates.z + 1 },
+      targetCoordinates: { ...outcome.targetCoordinates, z: outcome.targetCoordinates.z + 1 },
       buildingType: typeof proposal.debug.resourceConcentrationBuildingType === 'string'
         ? proposal.debug.resourceConcentrationBuildingType as BuildingType
         : null,
@@ -287,13 +289,41 @@ function buildEnabledSubsystems(flags: BotV2FeatureFlags): BotSubsystem[] {
   return subsystems;
 }
 
+export function recordLaunchedFarmSpies(
+  memory: ReturnType<typeof ensureBotMemoryV2>,
+  accepted: BotProposal[],
+  outcomes: BotExecutionOutcome[],
+  turn: number
+): void {
+  for (const proposal of accepted) {
+    if (proposal.subsystemId !== 'STRATEGIC_MILITARY' || proposal.kind !== 'FLEET_MISSION'
+      || proposal.requestPayload.missionType !== FleetMissionType.SPY || !proposal.targetCoordinates) {
+      continue;
+    }
+    const result = outcomes.find(outcome => outcome.proposalId === proposal.proposalId);
+    if (!result?.success || result.fleetId == null) {
+      continue;
+    }
+    const { x, y, z } = proposal.targetCoordinates;
+    const entry = memory.strategicMilitary.farmLedger.find(({ coordinates }) =>
+      coordinates.x === x && coordinates.y === y && coordinates.z === z
+    );
+    if (entry) {
+      entry.intelPhase = 'SPY_SENT';
+      entry.lastSpyTurn = turn;
+      entry.lastSpyFleetId = result.fleetId;
+    }
+  }
+}
+
 function recordExecutedSpending(
   memory: ReturnType<typeof ensureBotMemoryV2>,
   snapshot: ReturnType<typeof buildBotWorldSnapshot>,
   accepted: BotProposal[],
   outcomes: BotExecutionOutcome[],
   turn: number
-): void {
+): number {
+  let investmentsStarted = 0;
   const proposalById = new Map(accepted.map((proposal) => [proposal.proposalId, proposal]));
   for (const outcome of outcomes) {
     const proposal = proposalById.get(outcome.proposalId);
@@ -322,6 +352,26 @@ function recordExecutedSpending(
 
     if (!outcome.success || !outcome.spent) {
       continue;
+    }
+
+    if ((proposal.kind === 'BUILDING' || proposal.kind === 'RESEARCH') && proposal.targetCoordinates) {
+      const { x, y, z } = proposal.targetCoordinates;
+      const matches = (target: NonNullable<typeof memory.strategicDevelopment.activeResourceConcentrationTarget>
+        | typeof memory.supervisor.incomingResourceReservations[number]) =>
+        target.targetCoordinates.x === x && target.targetCoordinates.y === y && target.targetCoordinates.z === z
+        && (proposal.kind === 'BUILDING'
+          ? target.targetKind === 'OLD_BUILDING' && target.buildingType === proposal.requestPayload.buildingType
+          : target.targetKind === 'RESEARCH' && target.technologyType === proposal.requestPayload.technologyType)
+        && target.nextLevel === Number(proposal.debug.nextLevel ?? proposal.debug.finalLevel);
+      const development = memory.strategicDevelopment;
+      if (development.activeResourceConcentrationTarget && matches(development.activeResourceConcentrationTarget)) {
+        development.activeResourceConcentrationTarget = null;
+      }
+      const reservations = memory.supervisor.incomingResourceReservations;
+      if (reservations.some(matches)) {
+        investmentsStarted += 1;
+        memory.supervisor.incomingResourceReservations = reservations.filter(r => !matches(r));
+      }
     }
 
     const budgetAttribution = resolveProposalBudgetAttribution(proposal, snapshot, memory);
@@ -368,6 +418,7 @@ function recordExecutedSpending(
         || (commitment.status !== 'PENDING_RESOURCES' && commitment.status !== 'PENDING_QUEUE')
       );
   }
+  return investmentsStarted;
 }
 
 function isSupportRequestType(value: string | undefined): value is SupportRequestType {

@@ -193,7 +193,6 @@ type ResourceConcentrationSummary = {
 };
 
 type MutableResourceConcentrationPlayerSummary = ResourceConcentrationPlayerSummary & {
-  knownTargetKeys: Set<string>;
 };
 
 type FinalStateSummary = {
@@ -759,8 +758,7 @@ function initializeResourceConcentrationSummaries(
     matchingInvestmentsStarted: 0,
     activeReservationCount: 0,
     activeLockedResources: { metal: 0, crystal: 0, deuterium: 0 },
-    activeTargets: [],
-    knownTargetKeys: new Set<string>()
+    activeTargets: []
   }]));
 }
 
@@ -778,27 +776,11 @@ function recordResourceConcentrationTrace(
   for (const proposal of trace.proposals) {
     if (proposal.debug.resourceConcentrationRequest === true) {
       summary.signalsEmitted += 1;
-      const key = resolveConcentrationKeyFromProposal(proposal);
-      if (key) {
-        summary.knownTargetKeys.add(key);
-      }
     }
     if (proposal.debug.resourceConcentrationTransport === true) {
       summary.transportsProposed += 1;
-      const key = typeof proposal.debug.resourceConcentrationTargetKey === 'string'
-        ? proposal.debug.resourceConcentrationTargetKey
-        : null;
-      if (key) {
-        summary.knownTargetKeys.add(key);
-      }
       if (acceptedProposalIds.has(proposal.proposalId)) {
         summary.transportsAccepted += 1;
-      }
-    }
-    if (acceptedProposalIds.has(proposal.proposalId)) {
-      const key = resolveConcentrationKeyFromProposal(proposal);
-      if (key && summary.knownTargetKeys.has(key)) {
-        summary.matchingInvestmentsStarted += 1;
       }
     }
   }
@@ -806,13 +788,11 @@ function recordResourceConcentrationTrace(
   const strategicDevelopmentDebug = trace.subsystemResults.find((result) =>
     result.subsystemId === 'STRATEGIC_DEVELOPMENT'
   )?.debug;
-  if (strategicDevelopmentDebug?.resourceConcentrationTargetActive === true) {
+  if (strategicDevelopmentDebug?.resourceConcentrationTargetSelected === true) {
     summary.targetSelections += 1;
-    if (typeof strategicDevelopmentDebug.resourceConcentrationTargetKey === 'string') {
-      summary.knownTargetKeys.add(strategicDevelopmentDebug.resourceConcentrationTargetKey);
-    }
   }
 
+  summary.matchingInvestmentsStarted += Number(trace.supervisorDecision.debug?.investmentsStarted ?? 0);
   summary.reservationsExpired += Math.max(
     0,
     Math.floor(Number(trace.supervisorDecision.debug?.expiredIncomingResourceReservationCount ?? 0))
@@ -825,29 +805,6 @@ function recordResourceConcentrationTrace(
       summary.reservationsCreated += 1;
     }
   }
-}
-
-function resolveConcentrationKeyFromProposal(
-  proposal: BotDecisionTraceV2['proposals'][number]
-): string | null {
-  if (!proposal.targetCoordinates) {
-    return null;
-  }
-  const coordinateKey = `${proposal.targetCoordinates.x}:${proposal.targetCoordinates.y}:${proposal.targetCoordinates.z}`;
-  if (proposal.proposalKind === 'BUILDING' && typeof proposal.debug.finalBuildingType === 'string') {
-    const level = Math.floor(Number(proposal.debug.finalLevel ?? 0));
-    return level > 0 ? `old-building:${coordinateKey}:${proposal.debug.finalBuildingType}:${level}` : null;
-  }
-  if (proposal.proposalKind === 'RESEARCH') {
-    const technologyType = typeof proposal.debug.technologyType === 'string'
-      ? proposal.debug.technologyType
-      : typeof proposal.debug.finalTechnologyType === 'string'
-        ? proposal.debug.finalTechnologyType
-        : null;
-    const level = Math.floor(Number(proposal.debug.nextLevel ?? proposal.debug.finalLevel ?? 0));
-    return technologyType && level > 0 ? `research:${coordinateKey}:${technologyType}:${level}` : null;
-  }
-  return null;
 }
 
 function buildResourceConcentrationSummary(

@@ -290,6 +290,7 @@ export type BotMemoryV2StrategicMilitaryFarmLedgerEntry = {
   coordinates: BotMemoryCoordinates;
   intelPhase: 'UNSCANNED' | 'SPY_SENT' | 'PROBE_REQUIRED' | 'COMBAT_INTEL_READY';
   lastSpyTurn: number | null;
+  lastSpyFleetId?: number | null;
   lastAttackTurn: number | null;
   lastProcessedAttackTurn: number | null;
   lastSuccessfulPlunderTurn: number | null;
@@ -1235,6 +1236,7 @@ export class Player {
               : Number.isInteger(entry?.lastSpyTurn)
                 ? 'SPY_SENT'
                 : 'UNSCANNED',
+          lastSpyFleetId: Number.isInteger(entry?.lastSpyFleetId) ? entry.lastSpyFleetId : null,
           lastSpyTurn: Number.isInteger(entry?.lastSpyTurn) ? entry.lastSpyTurn : null,
           lastAttackTurn: Number.isInteger(entry?.lastAttackTurn) ? entry.lastAttackTurn : null,
           lastSuccessfulPlunderTurn: Number.isInteger(entry?.lastSuccessfulPlunderTurn)

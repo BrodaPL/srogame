@@ -100,6 +100,8 @@ export class BotSupervisorV2 implements BotSupervisor {
     const researchOverlapBonus = buildResearchOverlapBonus(proposals);
     const shipyardOverlapBonus = buildShipyardOverlapBonus(proposals);
     const rejected: BotSupervisorDecision['rejected'] = [];
+    const reservedInvestment = (proposal: BotProposal) => proposal.targetCoordinates !== null
+      && isIncomingReservationInvestmentProposal(memory, toCoordinatesKey(proposal.targetCoordinates), proposal);
     const scored = allProposals
       .map((proposal) => this.scoreProposal(
         proposal,
@@ -130,7 +132,8 @@ export class BotSupervisorV2 implements BotSupervisor {
         ||
         Number(isColonizeFleetProposal(right.proposal)) - Number(isColonizeFleetProposal(left.proposal))
         ||
-        Number(right.retryCommitment) - Number(left.retryCommitment)
+        Number(reservedInvestment(right.proposal)) - Number(reservedInvestment(left.proposal))
+        || Number(right.retryCommitment) - Number(left.retryCommitment)
         || right.score - left.score
         || left.proposal.proposalId.localeCompare(right.proposal.proposalId)
       );
@@ -277,12 +280,23 @@ export class BotSupervisorV2 implements BotSupervisor {
         usedPlanetBuildSlots,
         usedPlanetShipyardSlots,
         researchAccepted,
+        reservedFleetCargoByOrigin,
+        reservedFleetFuelByOrigin,
         reservedQueueResourcesByPlanet,
         incomingResourceLocksByPlanet,
         reservedColonizeDeuteriumByOrigin
       );
       if (!queueDecision.ok) {
+        if (entry.retryCommitment && queueDecision.reason === 'building_already_queued') {
+          expireMatchingPendingCommitment(memory, entry.proposal.dedupeKey, snapshot.turn, queueDecision.reason);
+        }
         rejected.push({ proposalId: entry.proposal.proposalId, reason: queueDecision.reason });
+        continue;
+      }
+
+      if (queueDecision.kind === 'RESEARCH' && !queueDecision.accepted
+        && pending.some(proposal => proposal.kind === 'RESEARCH')) {
+        rejected.push({ proposalId: entry.proposal.proposalId, reason: 'research_already_pending' });
         continue;
       }
 
@@ -297,11 +311,11 @@ export class BotSupervisorV2 implements BotSupervisor {
         researchAccepted,
         reservedFleetShipsByOrigin,
         reservedFleetCargoByOrigin,
-          reservedFleetFuelByOrigin,
-          reservedQueueResourcesByPlanet,
-          incomingResourceLocksByPlanet,
-          reservedColonizeDeuteriumByOrigin
-        })) {
+        reservedFleetFuelByOrigin,
+        reservedQueueResourcesByPlanet,
+        incomingResourceLocksByPlanet,
+        reservedColonizeDeuteriumByOrigin
+      })) {
         rejected.push({ proposalId: entry.proposal.proposalId, reason: 'budget_overrun' });
         budgetOverrunRejectedCount += 1;
         continue;
@@ -315,7 +329,12 @@ export class BotSupervisorV2 implements BotSupervisor {
         upsertPendingCommitment(memory, entry, snapshot, snapshot.turn);
       }
 
+      // Only a launched project consumes the empire's research slot. A pending
+      // request may accumulate funds without idling another affordable lab.
       if (queueDecision.kind === 'RESEARCH') {
+        if (!queueDecision.accepted) {
+          continue;
+        }
         researchAccepted = true;
       }
       if (queueDecision.kind === 'BUILDING' || queueDecision.kind === 'RESEARCH') {
@@ -607,7 +626,10 @@ function isBlockedByBudgetOverrun(input: {
   incomingResourceLocksByPlanet: Map<string, { metal: number; crystal: number; deuterium: number }>;
   reservedColonizeDeuteriumByOrigin: Map<string, number>;
 }): boolean {
-  if (input.entry.proposal.subsystemId === 'CRITICAL' || !isOverBudget(input.entry.budgetState)) {
+  if (input.entry.proposal.subsystemId === 'CRITICAL' || !isOverBudget(input.entry.budgetState)
+    || (input.entry.proposal.targetCoordinates && isIncomingReservationInvestmentProposal(
+      input.memory, toCoordinatesKey(input.entry.proposal.targetCoordinates), input.entry.proposal
+    ))) {
     return false;
   }
 
@@ -678,6 +700,8 @@ function isViableNow(input: {
       input.usedPlanetBuildSlots,
       input.usedPlanetShipyardSlots,
       input.researchAccepted,
+      input.reservedFleetCargoByOrigin,
+      input.reservedFleetFuelByOrigin,
       input.reservedQueueResourcesByPlanet,
       input.incomingResourceLocksByPlanet,
       input.reservedColonizeDeuteriumByOrigin
@@ -764,6 +788,8 @@ function isLocallyAffordable(
   memory: BotMemoryV2,
   planetKey: string,
   proposal: BotProposal,
+  reservedFleetCargoByOrigin: Map<string, { metal: number; crystal: number; deuterium: number }>,
+  reservedFleetFuelByOrigin: Map<string, number>,
   reservedQueueResourcesByPlanet: Map<string, { metal: number; crystal: number; deuterium: number }>,
   incomingResourceLocksByPlanet: Map<string, { metal: number; crystal: number; deuterium: number }>,
   reservedColonizeDeuteriumByOrigin: Map<string, number>
@@ -773,14 +799,16 @@ function isLocallyAffordable(
     return false;
   }
 
+  const cargo = reservedFleetCargoByOrigin.get(planetKey) ?? { metal: 0, crystal: 0, deuterium: 0 };
+  const fuel = reservedFleetFuelByOrigin.get(planetKey) ?? 0;
   const reserved = reservedQueueResourcesByPlanet.get(planetKey) ?? { metal: 0, crystal: 0, deuterium: 0 };
-  const incomingLock = isIncomingReservationInvestmentProposal(memory, planetKey, proposal)
+  const incomingLock = proposal.subsystemId === 'CRITICAL' || isIncomingReservationInvestmentProposal(memory, planetKey, proposal)
     ? { metal: 0, crystal: 0, deuterium: 0 }
     : incomingResourceLocksByPlanet.get(planetKey) ?? { metal: 0, crystal: 0, deuterium: 0 };
   const reservedColonizeDeuterium = reservedColonizeDeuteriumByOrigin.get(planetKey) ?? 0;
-  return planet.localResources.metal >= proposal.requestedResources.metal + reserved.metal + incomingLock.metal
-    && planet.localResources.crystal >= proposal.requestedResources.crystal + reserved.crystal + incomingLock.crystal
-    && planet.localResources.deuterium >= proposal.requestedResources.deuterium + reserved.deuterium + incomingLock.deuterium + reservedColonizeDeuterium;
+  return planet.localResources.metal >= proposal.requestedResources.metal + reserved.metal + cargo.metal + incomingLock.metal
+    && planet.localResources.crystal >= proposal.requestedResources.crystal + reserved.crystal + cargo.crystal + incomingLock.crystal
+    && planet.localResources.deuterium >= proposal.requestedResources.deuterium + reserved.deuterium + cargo.deuterium + fuel + incomingLock.deuterium + reservedColonizeDeuterium;
 }
 
 function evaluateQueueProposal(
@@ -790,6 +818,8 @@ function evaluateQueueProposal(
   usedPlanetBuildSlots: Set<string>,
   usedPlanetShipyardSlots: Set<string>,
   researchAccepted: boolean,
+  reservedFleetCargoByOrigin: Map<string, { metal: number; crystal: number; deuterium: number }>,
+  reservedFleetFuelByOrigin: Map<string, number>,
   reservedQueueResourcesByPlanet: Map<string, { metal: number; crystal: number; deuterium: number }>,
   incomingResourceLocksByPlanet: Map<string, { metal: number; crystal: number; deuterium: number }>,
   reservedColonizeDeuteriumByOrigin: Map<string, number>
@@ -819,6 +849,7 @@ function evaluateQueueProposal(
   if (
     duplicate
     && !entry.retryCommitment
+    && !isIncomingReservationInvestmentProposal(memory, planetKey, entry.proposal)
     && entry.score < duplicate.score * DUPLICATE_REPLACEMENT_THRESHOLD
   ) {
     return { ok: false, reason: 'already_committed' };
@@ -852,14 +883,21 @@ function evaluateQueueProposal(
     memory,
     planetKey,
     entry.proposal,
+    reservedFleetCargoByOrigin,
+    reservedFleetFuelByOrigin,
     reservedQueueResourcesByPlanet,
     incomingResourceLocksByPlanet,
     reservedColonizeDeuteriumByOrigin
   );
 
+  if (!affordable && entry.proposal.subsystemId === 'CRITICAL') {
+    // Re-evaluate the emergency next turn instead of issuing an unpayable command.
+    return { ok: false, reason: 'insufficient_local_resources' };
+  }
+
   return {
     ok: true,
-    accepted: affordable || entry.proposal.subsystemId === 'CRITICAL',
+    accepted: affordable,
     kind: normalized.value.kind,
     planetKey
   };
@@ -1113,11 +1151,15 @@ function buildPendingRetryProposals(memory: BotMemoryV2, snapshot: BotWorldSnaps
         intentSubsystemId: commitment.budgetIntentSubsystemId,
         executorSubsystemId: commitment.subsystemId
       },
-      requestPayload: { ...commitment.executionPayload },
+      // Helper assignments can change every turn. Executor maintenance attaches idle labs.
+      requestPayload: commitment.kind === 'RESEARCH'
+        ? { ...commitment.executionPayload, helperPlanets: [] }
+        : { ...commitment.executionPayload },
       blockers: [],
       expiresOnTurn: commitment.expiresOnTurn,
       debug: {
         retryCommitment: true,
+        nextLevel: typeof commitment.executionPayload.nextLevel === 'number' ? commitment.executionPayload.nextLevel : null,
         originalProposalId: commitment.proposalId
       }
     }));
@@ -1160,7 +1202,7 @@ function isStaleColonizeCommitment(
 function expirePendingCommitments(memory: BotMemoryV2, turn: number): number {
   let expired = 0;
   for (const commitment of memory.supervisor.pendingCommitments) {
-    if (commitment.expiresOnTurn < turn && commitment.status !== 'CANCELLED') {
+    if (commitment.expiresOnTurn < turn && isActivePendingCommitment(commitment.status)) {
       commitment.status = 'EXPIRED';
       commitment.updatedTurn = turn;
       commitment.cancelReason = 'expired';
@@ -1180,6 +1222,12 @@ function upsertPendingCommitment(
     isActivePendingCommitment(commitment.status)
     && commitment.dedupeKey === entry.proposal.dedupeKey
   );
+  // Retrying a blocked order must not extend its lifetime or compound its score.
+  const previous = memory.supervisor.pendingCommitments[existingIndex];
+  if (entry.retryCommitment && previous) {
+    previous.updatedTurn = turn;
+    return;
+  }
   const budgetAttribution = resolveProposalBudgetAttribution(entry.proposal, snapshot, memory);
   const commitment = {
     commitmentKey: `${entry.proposal.subsystemId}:${entry.proposal.kind}:${entry.proposal.dedupeKey}`,
@@ -1199,8 +1247,8 @@ function upsertPendingCommitment(
       ? memory.supervisor.pendingCommitments[existingIndex]!.createdTurn
       : turn,
     updatedTurn: turn,
-    expiresOnTurn: turn + COMMITMENT_LIFETIME_TURNS,
-    executionPayload: { ...entry.proposal.requestPayload },
+    expiresOnTurn: previous?.expiresOnTurn ?? turn + COMMITMENT_LIFETIME_TURNS,
+    executionPayload: { ...entry.proposal.requestPayload, nextLevel: resolveProposalNextLevel(entry.proposal) },
     cancelReason: null
   };
 
@@ -1482,6 +1530,9 @@ function precheckQueueRequirements(
     const blueprint = buildingType ? BUILDING_BLUEPRINTS.get(buildingType) : null;
     if (!buildingType || !blueprint) {
       return 'invalid_building_type';
+    }
+    if (planet.queues.queuedBuildingTypes.includes(buildingType)) {
+      return 'building_already_queued';
     }
 
     const nextLevel = getSnapshotBuildingLevel(planet, buildingType) + 1;
@@ -1767,7 +1818,10 @@ function reserveFleetResources(
   if (normalized.ok) {
     fuelByOrigin.set(originKey, (fuelByOrigin.get(originKey) ?? 0) + resolveFleetFuelCost(normalized.value));
   }
-  reservePendingColonizeDeuterium(proposal, reservedColonizeDeuteriumByOrigin);
+  if (isColonizeFleetProposal(proposal)) {
+    // Cargo and fuel are now in the live reservations above.
+    reservedColonizeDeuteriumByOrigin.delete(originKey);
+  }
 }
 
 function buildReservedColonizeDeuteriumMap(memory: BotMemoryV2, turn: number): Map<string, number> {
@@ -1811,6 +1865,13 @@ function buildIncomingResourceLocksByPlanet(
 
     const planetKey = toCoordinatesKey(reservation.targetCoordinates);
     const existing = result.get(planetKey) ?? { metal: 0, crystal: 0, deuterium: 0 };
+    // A shipment usually covers only the shortfall. Protect local co-funding
+    // while reservations are live, not just the portion being transported.
+    const investment = memory.strategicDevelopment.activeResourceConcentrationTarget;
+    if (investment?.targetKey === reservation.targetKey) {
+      result.set(planetKey, { ...investment.requiredResources });
+      continue;
+    }
     result.set(planetKey, {
       metal: existing.metal + reservation.resources.metal,
       crystal: existing.crystal + reservation.resources.crystal,
@@ -1849,7 +1910,7 @@ function resolveProposalReservationKind(proposal: BotProposal): 'OLD_BUILDING' |
 }
 
 function resolveProposalNextLevel(proposal: BotProposal): number | null {
-  const debugLevel = Number(proposal.debug.finalLevel ?? proposal.debug.nextLevel);
+  const debugLevel = Number(proposal.debug.nextLevel ?? proposal.debug.finalLevel);
   return Number.isFinite(debugLevel) && debugLevel > 0 ? Math.floor(debugLevel) : null;
 }
 

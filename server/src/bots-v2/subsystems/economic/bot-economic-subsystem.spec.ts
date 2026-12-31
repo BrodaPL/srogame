@@ -15,6 +15,22 @@ import { buildBotWorldSnapshot } from '../../snapshot/build-bot-world-snapshot.j
 import { BotEconomicSubsystem } from './bot-economic-subsystem.js';
 
 describe('BotEconomicSubsystem', () => {
+  it('gives a lagging colony a mine bonus only after storage and energy needs are met', () => {
+    const { galaxy, bot, planet } = createBotWorld();
+    configureBaseEconomyPlanet(planet);
+    planet.setBuildingLevel(BuildingType.METAL_MINE, 5);
+    const colony = Planet.createStartingPlanet('Colony', 2, planet.basicInfo.solarSystem, bot.playerId);
+    planet.basicInfo.solarSystem.planets[1] = colony;
+    bot.planets.push(colony);
+    configureBaseEconomyPlanet(colony);
+    colony.info.planetaryParameters.metalModifier = 1;
+    const result = runEconomicSubsystem(galaxy, bot);
+    const mine = result.goals?.find(g => g.targetCoordinates?.z === 2 && g.finalBuildingType === BuildingType.METAL_MINE);
+    expect(mine?.bonusFactor).toBeCloseTo(1.6);
+    colony.setBuildingLevel(BuildingType.SOLAR_WIND_GEOTHERMAL, 0);
+    expect(runEconomicSubsystem(galaxy, bot).planetResults?.[1].branch).toBe('ENERGY');
+  });
+
   it('prioritizes penalized metal mines before Interstellar Trade Port is available', () => {
     const { galaxy, bot, planet } = createBotWorld();
     configureBaseEconomyPlanet(planet);

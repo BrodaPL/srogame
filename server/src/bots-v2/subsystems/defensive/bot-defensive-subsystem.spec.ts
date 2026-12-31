@@ -83,6 +83,23 @@ describe('BotDefensiveSubsystem', () => {
     )).toBe(true);
   });
 
+  it('uses the existing espionage and astrophysics levels for bunker prerequisites', () => {
+    const { galaxy, bot, planet } = createBotWorld();
+    configureBaseDefensivePlanet(planet);
+    for (const building of [BuildingType.METAL_MINE, BuildingType.CRYSTAL_MINE, BuildingType.DEUTERIUM_SYNTHESIZER,
+      BuildingType.METAL_STORAGE, BuildingType.CRYSTAL_STORAGE, BuildingType.DEUTERIUM_TANK]) {
+      planet.setBuildingLevel(building, 5);
+    }
+    for (const technology of [TechnologyType.ESPIONAGE_TECHNOLOGY, TechnologyType.ASTROPHYSICS_TECHNOLOGY,
+      TechnologyType.ARMOUR_TECHNOLOGY, TechnologyType.ADAPTIVE_TECHNOLOGY, TechnologyType.SHIELDING_TECHNOLOGY]) {
+      bot.setTechLevel(technology, 4);
+    }
+    addHostileBattleReport(bot, planet, galaxy.currentTurn);
+    const result = runDefensiveSubsystem(galaxy, bot);
+    const bunker = result.goals?.find(goal => goal.finalBuildingType === BuildingType.BUNKER_NETWORK);
+    expect(bunker).toMatchObject({ researchSideEtc: 0, blockers: [] });
+  });
+
   it('suppresses peaceful bunker upgrades without storage or attack pressure', () => {
     const { galaxy, bot, planet } = createBotWorld();
     configureBaseDefensivePlanet(planet);

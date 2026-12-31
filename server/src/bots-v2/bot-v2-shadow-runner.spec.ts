@@ -145,7 +145,7 @@ describe('bot-v2-shadow-runner', () => {
 function createEconomicGalaxy(): { galaxy: Galaxy; bot: Player; planet: Planet } {
   const system = new SolarSystem('BotSys', 1, false, false, { x: 0, y: 0 }, new Set(), new Map());
   const planet = Planet.createStartingPlanet('BotSys I', 1, system, 1);
-  system.planets[1] = planet;
+  system.planets[0] = planet;
   planet.setBuildingLevel(BuildingType.METAL_MINE, 1);
   planet.setBuildingLevel(BuildingType.CRYSTAL_MINE, 1);
   planet.setBuildingLevel(BuildingType.DEUTERIUM_SYNTHESIZER, 1);
@@ -190,8 +190,8 @@ function createRecycleGalaxy(): {
   const system = new SolarSystem('RecycleSys', 3, false, false, { x: 0, y: 0 }, new Set(), new Map());
   const homePlanet = Planet.createStartingPlanet('RecycleSys I', 1, system, 1);
   const foreignPlanet = Planet.createStartingPlanet('RecycleSys II', 2, system, null);
-  system.planets[1] = homePlanet;
-  system.planets[2] = foreignPlanet;
+  system.planets[0] = homePlanet;
+  system.planets[1] = foreignPlanet;
   homePlanet.setBuildingLevel(BuildingType.METAL_MINE, 6);
   homePlanet.setBuildingLevel(BuildingType.CRYSTAL_MINE, 6);
   homePlanet.setBuildingLevel(BuildingType.DEUTERIUM_SYNTHESIZER, 6);

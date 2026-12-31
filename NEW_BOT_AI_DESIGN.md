@@ -4,6 +4,12 @@ Below is a revised version of your architecture concept, updated to reflect the 
 
 # Revised AI Architecture Concept
 
+## Current PvE decision policy
+
+The bot protects its first colony opportunity, improves lagging colony mines after energy and storage needs, and evaluates repeat raids by estimated resource value per round-trip fleet slot turn. A successful local farm allows a search for a second farm. The scout chooses unknown nearby planets by distance. Only a report revealing neutral ownership admits an external target to military planning. A distant opening must be affordable with an existing force. The profitability model uses estimated cargo composition and losses, so compare actual outcomes separately.
+
+The Supervisor can retain an unaffordable research order while another project launches. A pending order keeps its original deadline. A funded concentration target gets priority while the incoming reservation is active. The live executor's success determines when the order counts as started.
+
 ## High-level structure
 
 The AI is divided into specialized subsystems.

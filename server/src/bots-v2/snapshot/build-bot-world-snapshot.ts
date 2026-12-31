@@ -929,9 +929,8 @@ function resolveStrategicMilitaryTargets(
             deuterium: Math.max(0, Math.floor(report.resourcesAmount.deuterium))
           };
         const adaptiveTechnologyLevel = report?.techLevels.get(TechnologyType.ADAPTIVE_TECHNOLOGY)
-          ?? owner?.getTechLevel(TechnologyType.ADAPTIVE_TECHNOLOGY)
           ?? 0;
-        const storageCapacity = report === null
+        const storageCapacity = report === null || report.buildingsLevels.size === 0
           ? null
           : resolveReportedStorageCapacity(report);
         const bunkerReductionPercent = report === null
@@ -2342,37 +2341,19 @@ function resolveLatestPlunderObservation(
   const resourcesLine = latestReport.body.split('\n')
     .find((line) => line.startsWith('Resources stolen: '))
     ?? null;
-  if (!resourcesLine) {
-    return {
-      turn: latestReport.createdTurn,
-      stolenResources: {
-        metal: 0,
-        crystal: 0,
-        deuterium: 0
-      }
-    };
-  }
+  const stolenResources = parseReportResources(resourcesLine, 'Resources stolen: ');
+  return stolenResources ? { turn: latestReport.createdTurn, stolenResources } : null;
+}
 
-  const match = resourcesLine.match(/Resources stolen: Metal (\d+), Crystal (\d+), Deuterium (\d+)\./);
-  if (!match) {
-    return {
-      turn: latestReport.createdTurn,
-      stolenResources: {
-        metal: 0,
-        crystal: 0,
-        deuterium: 0
-      }
-    };
+// Runtime text uses quantity first. Older saves used the resource name first.
+function parseReportResources(line: string | null, prefix: string) {
+  if (!line?.startsWith(prefix)) {
+    return null;
   }
-
-  return {
-    turn: latestReport.createdTurn,
-    stolenResources: {
-      metal: Math.max(0, Number.parseInt(match[1] ?? '0', 10)),
-      crystal: Math.max(0, Number.parseInt(match[2] ?? '0', 10)),
-      deuterium: Math.max(0, Number.parseInt(match[3] ?? '0', 10))
-    }
-  };
+  const text = line.slice(prefix.length).trim();
+  const match = text.match(/^(\d+) metal, (\d+) crystal, (\d+) deuterium\.?$/i)
+    ?? text.match(/^Metal (\d+), Crystal (\d+), Deuterium (\d+)\.?$/i);
+  return match ? { metal: Number(match[1]), crystal: Number(match[2]), deuterium: Number(match[3]) } : null;
 }
 
 function getReportBody(report: Player['reports'][number]): string | null {
@@ -2486,20 +2467,8 @@ function resolveResourceValueFromLine(
   line: string | null,
   prefix: string
 ): number {
-  if (!line || !line.startsWith(prefix)) {
-    return 0;
-  }
-
-  const match = line.match(/Metal (\d+), Crystal (\d+), Deuterium (\d+)\./);
-  if (!match) {
-    return 0;
-  }
-
-  return resolveWeightedResourceValue({
-    metal: Math.max(0, Number.parseInt(match[1] ?? '0', 10)),
-    crystal: Math.max(0, Number.parseInt(match[2] ?? '0', 10)),
-    deuterium: Math.max(0, Number.parseInt(match[3] ?? '0', 10))
-  });
+  const resources = parseReportResources(line, prefix);
+  return resources ? resolveWeightedResourceValue(resources) : 0;
 }
 
 function resolveWeightedResourceValue(resources: {

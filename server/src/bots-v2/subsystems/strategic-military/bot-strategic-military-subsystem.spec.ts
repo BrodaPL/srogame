@@ -21,6 +21,8 @@ import { createTutorialReadState } from '../../../../../src/app/tutorial/tutoria
 import { createDefaultBotMemoryV2 } from '../../bot-v2-memory.js';
 import type { BotProposal } from '../../bot-v2-types.js';
 import { buildBotWorldSnapshot } from '../../snapshot/build-bot-world-snapshot.js';
+import { encodeRuntimeText } from '../../../../../src/app/i18n/runtime-text.utils.js';
+import { recordLaunchedFarmSpies } from '../../bot-brain-v2.js';
 import { BotStrategicMilitarySubsystem } from './bot-strategic-military-subsystem.js';
 
 describe('BotStrategicMilitarySubsystem', () => {
@@ -35,6 +37,86 @@ describe('BotStrategicMilitarySubsystem', () => {
       proposal.kind === 'FLEET_MISSION'
       && proposal.requestPayload.missionType === FleetMissionType.SPY
     )).toBe(true);
+  });
+
+  it('records a spy only after successful execution, including the actual fleet ID', () => {
+    const { galaxy, bot, homePlanet } = createStrategicMilitaryWorld();
+    configureOriginPlanet(homePlanet);
+    homePlanet.rBDSFTQ.ships.addUndamaged(ShipType.SPY_PROBE, 1);
+    const memory = createDefaultBotMemoryV2();
+    const [spy] = runStrategicMilitarySubsystem(galaxy, bot, memory).proposals;
+    expect(spy.requestPayload.missionType).toBe(FleetMissionType.SPY);
+    const entry = memory.strategicMilitary.farmLedger[0];
+    expect(entry.intelPhase).toBe('UNSCANNED');
+    const outcome = { proposalId: spy.proposalId, executed: true, success: false, message: null };
+    recordLaunchedFarmSpies(memory, [spy], [outcome], 1);
+    expect(entry.lastSpyTurn).toBeNull();
+    recordLaunchedFarmSpies(memory, [spy], [{ ...outcome, success: true, fleetId: 91 }], 2);
+    expect(entry).toMatchObject({ intelPhase: 'SPY_SENT', lastSpyTurn: 2, lastSpyFleetId: 91 });
+  });
+
+  it.each(['legacy', 'encoded', 'malformed'])('reads %s loot without double subtraction or a false zero', format => {
+    const { galaxy, bot, homePlanet, neutralPlanet } = createStrategicMilitaryWorld();
+    configureOriginPlanet(homePlanet);
+    galaxy.currentTurn = 5;
+    const memory = createDefaultBotMemoryV2();
+    const stock = { metal: 1000, crystal: 500, deuterium: 300 };
+    memory.strategicMilitary.farmLedger.push(createFarmLedgerEntry(neutralPlanet, {
+      knownStorageCapacity: stock, lastObservedResources: stock, lastResourceObservationTurn: 1
+    }));
+    const encoded = encodeRuntimeText('generated.reports.body.resourcesStolenLine', {
+      resources: encodeRuntimeText('generated.shared.resourcesInline', { metal: 100, crystal: 50, deuterium: 25 })
+    });
+    addPlunderReport(bot, neutralPlanet, 4, new ResourcesPack(100, 50, 25),
+      format === 'legacy' ? undefined : format === 'encoded' ? encoded : 'Resources stolen: unknown');
+    for (let i = 0; i < 2; i++) {
+      runStrategicMilitarySubsystem(galaxy, bot, memory);
+      const entry = memory.strategicMilitary.farmLedger[0];
+      expect(entry.lastSuccessfulPlunderTurn).toBe(format === 'malformed' ? null : 4);
+      expect(entry.lastObservedResources).toEqual(format === 'malformed' ? stock : { metal: 900, crystal: 450, deuterium: 275 });
+    }
+  });
+
+  it('waits after depletion and resumes when the predicted cargo is worth a trip', () => {
+    const { galaxy, bot, homePlanet, neutralPlanet } = createStrategicMilitaryWorld();
+    configureOriginPlanet(homePlanet);
+    homePlanet.rBDSFTQ.ships.addUndamaged(ShipType.TRANSPORTER, 2);
+    homePlanet.rBDSFTQ.ships.addUndamaged(ShipType.CRUISER, 1);
+    const memory = createDefaultBotMemoryV2();
+    memory.strategicMilitary.farmLedger.push(createFarmLedgerEntry(neutralPlanet, {
+      knownStorageCapacity: { metal: 2000, crystal: 2000, deuterium: 2000 },
+      knownIncome: { metal: 5, crystal: 5, deuterium: 5 },
+      lastResourceObservationTurn: 1, lastSuccessfulPlunderTurn: 1
+    }));
+    addBattleReport(bot, neutralPlanet, 1, {
+      survivingShipsLine: 'Enemy survivors by type: none',
+      survivingDefencesLine: 'Enemy defense survivors by type: none'
+    });
+    const raid = () => runStrategicMilitarySubsystem(galaxy, bot, memory).proposals.find(p => p.debug.missionPhase === 'PLUNDER');
+    expect(raid()).toBeUndefined();
+    galaxy.currentTurn = 50;
+    expect(raid()?.debug.netValuePerSlotTurn).toBeGreaterThan(0);
+  });
+
+  it('scouts one unknown external planet after a local success and only raids after a report', () => {
+    const { galaxy, bot, neutralOwner, homePlanet, neutralPlanet } = createStrategicMilitaryWorld();
+    configureOriginPlanet(homePlanet);
+    homePlanet.rBDSFTQ.ships.addUndamaged(ShipType.SPY_PROBE, 2);
+    homePlanet.rBDSFTQ.ships.addUndamaged(ShipType.TRANSPORTER, 4);
+    homePlanet.rBDSFTQ.ships.addUndamaged(ShipType.CRUISER, 2);
+    const remote = new SolarSystem('Remote', 1, false, false, { x: 1, y: 0 }, new Set(), new Map());
+    const planet = Planet.createStartingPlanet('External', 1, remote, neutralOwner.playerId);
+    remote.planets[0] = planet;
+    galaxy.stars.push([remote]);
+    galaxy.currentTurn = 24;
+    markPlanetScanned(bot, neutralOwner, neutralPlanet, 18);
+    addPlunderReport(bot, neutralPlanet, 20, new ResourcesPack(10, 10, 10));
+    const external = () => runStrategicMilitarySubsystem(galaxy, bot).proposals
+      .filter(p => p.kind === 'FLEET_MISSION' && p.targetCoordinates?.x === 1);
+    expect(external().map(p => p.requestPayload.missionType)).toEqual([FleetMissionType.SPY]);
+    planet.rBDSFTQ.resources = new ResourcesPack(800, 800, 800);
+    markPlanetScanned(bot, neutralOwner, planet, galaxy.currentTurn);
+    expect(external().map(p => p.debug.missionPhase)).toEqual(['PLUNDER']);
   });
 
   it('does not duplicate a spy target already claimed by an earlier subsystem', () => {
@@ -1076,7 +1158,8 @@ function addPlunderReport(
   bot: Player,
   planet: Planet,
   createdTurn: number,
-  stolenResources: ResourcesPack
+  stolenResources: ResourcesPack,
+  body?: string
 ): void {
   bot.addReport(new FleetReport(
     {
@@ -1091,7 +1174,7 @@ function addPlunderReport(
       sourcePlanetName: planet.basicInfo.name,
       sourceSystemName: planet.basicInfo.solarSystem.name
     },
-    `Resources stolen: Metal ${stolenResources.metal}, Crystal ${stolenResources.crystal}, Deuterium ${stolenResources.deuterium}.`
+    body ?? `Resources stolen: Metal ${stolenResources.metal}, Crystal ${stolenResources.crystal}, Deuterium ${stolenResources.deuterium}.`
   ));
 }
 
