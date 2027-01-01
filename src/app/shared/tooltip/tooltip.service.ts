@@ -31,6 +31,7 @@ export class TooltipService implements OnDestroy {
   }
 
   public show(text: string, anchor: HTMLElement, placement: TooltipPlacement = 'top'): void {
+    if (this.document.querySelector('.info-panel:popover-open')) return;
     const normalizedText = text.trim();
     if (!normalizedText) {
       this.hide();
@@ -43,6 +44,10 @@ export class TooltipService implements OnDestroy {
     tooltip.dataset['placement'] = placement;
     tooltip.classList.add('app-tooltip--visible');
     this.positionTooltip(anchor, tooltip, placement);
+  }
+
+  public hideFor(anchor: HTMLElement): void {
+    if (this.activeAnchor === anchor) this.hide();
   }
 
   public hide = (): void => {

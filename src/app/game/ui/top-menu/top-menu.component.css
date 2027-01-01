@@ -4,3 +4,17 @@
   top: 0.55rem;
   z-index: 40;
 }
+
+.top-menu__controls {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 5px;
+}
+
+@media (max-width: 720px) {
+  :host { position: static; }
+  .top-menu__controls { flex-basis: 100%; }
+}

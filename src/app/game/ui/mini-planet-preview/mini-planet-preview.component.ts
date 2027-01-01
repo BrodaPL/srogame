@@ -17,6 +17,7 @@ import { DiplomaticStatus } from '../../../models/diplomacy/diplomatic-status';
 import { PlayerType } from '../../../models/enums/player-type';
 import { PlanetImageHelper } from '../../../models/planets/planet-image-helper';
 import { planetImageVariantToStyle } from '../../../models/planets/planet-image-variant';
+import { InfoPreviewComponent } from '../../../shared/tooltip/info-preview.component';
 import { TooltipDirective } from '../../../shared/tooltip/tooltip.directive';
 import { SpyLaunchDialogComponent } from '../spy-launch-dialog/spy-launch-dialog.component';
 
@@ -27,7 +28,7 @@ type MiniPlanetTagVm = {
 
 @Component({
   selector: 'app-mini-planet-preview',
-  imports: [SpyLaunchDialogComponent, TooltipDirective, I18nPipe],
+  imports: [SpyLaunchDialogComponent, TooltipDirective, InfoPreviewComponent, I18nPipe],
   templateUrl: './mini-planet-preview.component.html',
 })
 export class MiniPlanetPreviewComponent implements OnChanges {
@@ -35,6 +36,8 @@ export class MiniPlanetPreviewComponent implements OnChanges {
   @Input() showDefaultActions = true;
   @Input() showSelectionActions = false;
   @Input() showSensorPhalanxAction = false;
+  @Input() compact = false;
+  protected overviewText = '';
   @Input() isSelected = false;
   @Output() chooseAsOrigin = new EventEmitter<ClientPlanetDto>();
   @Output() chooseAsTarget = new EventEmitter<ClientPlanetDto>();
@@ -53,6 +56,7 @@ export class MiniPlanetPreviewComponent implements OnChanges {
 
   public ngOnChanges(): void {
     this.tags = this.buildTags();
+    if (this.compact) this.overviewText = this.tags.map(tag => tag.label + '\n' + tag.tooltip).join('\n\n');
   }
 
   protected planetNameLabel(): string {

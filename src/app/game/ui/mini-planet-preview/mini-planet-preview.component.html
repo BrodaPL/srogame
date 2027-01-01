@@ -1,3 +1,12 @@
+@if (compact) {
+  <div class="mini-planet-compact">
+    @if (planetImagePath(); as imagePath) {
+      <img [src]="imagePath" alt="" [style.transform]="planetImageTransform()" [style.filter]="planetImageFilter()" />
+    }
+    <strong>{{ planetNameLabel() }}</strong>
+    <app-info-preview [label]="planetNameLabel()" [text]="overviewText" />
+  </div>
+} @else {
 <article
   class="mini-planet-preview"
   [class.mini-planet-preview--no-data]="isNoDataPlanet()"
@@ -136,3 +145,4 @@
   (closed)="closeSpyDialog()"
   (launched)="handleSpyMissionLaunched($event)"
 ></app-spy-launch-dialog>
+}

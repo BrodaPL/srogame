@@ -3500,34 +3500,32 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
 
     this.metalDisplay = {
       current: resources.metal,
-      productionPerTurn: this.roundNumber(
+      productionPerTurn: Math.floor(
         this.resourceGain(
           BuildingType.METAL_MINE,
           adaptiveTechLevel,
           this.planet.info.planetaryParameters.metalModifier,
         ) * energyEfficiency,
-        2,
       ),
-      capacityPercent: this.capacityPercent(resources.metal, metalCapacity),
+      capacity: metalCapacity,
     };
 
     this.crystalDisplay = {
       current: resources.crystal,
-      productionPerTurn: this.roundNumber(
+      productionPerTurn: Math.floor(
         this.resourceGain(
           BuildingType.CRYSTAL_MINE,
           adaptiveTechLevel,
           this.planet.info.planetaryParameters.crystalModifier,
         ) * energyEfficiency,
-        2,
       ),
-      capacityPercent: this.capacityPercent(resources.crystal, crystalCapacity),
+      capacity: crystalCapacity,
     };
 
     this.deuteriumDisplay = {
       current: resources.deuterium,
-      productionPerTurn: this.roundNumber(fusionOperation.netDeuteriumIncome, 2),
-      capacityPercent: this.capacityPercent(resources.deuterium, deuteriumCapacity),
+      productionPerTurn: Math.floor(fusionOperation.netDeuteriumIncome),
+      capacity: deuteriumCapacity,
     };
     this.energyDisplay = {
       used: energy.used,
@@ -3554,14 +3552,6 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
         this.isBuildingNotUsingFullPower(BuildingType.NANITE_FACTORY),
       researchPowerLimited: this.isBuildingNotUsingFullPower(BuildingType.RESEARCH_LAB),
     };
-  }
-
-  private capacityPercent(current: number, capacity: number): number | null {
-    if (capacity <= 0) {
-      return null;
-    }
-
-    return this.roundNumber((current / capacity) * 100, 1);
   }
 
   private resourceGain(

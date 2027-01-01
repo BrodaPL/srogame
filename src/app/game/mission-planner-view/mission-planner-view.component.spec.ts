@@ -1,4 +1,5 @@
 import '@angular/compiler';
+import { englishTestI18n } from '../../i18n/testing/runtime-text-test.utils';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { MissionPlannerViewComponent } from './mission-planner-view.component';
@@ -40,9 +41,7 @@ describe('MissionPlannerViewComponent', () => {
       {
         autoOpenTutorial: vi.fn()
       } as never,
-      {
-        t: vi.fn((key: string) => key)
-      } as never
+      englishTestI18n
     );
 
     component.ngOnInit();
@@ -76,9 +75,7 @@ describe('MissionPlannerViewComponent', () => {
       {
         autoOpenTutorial: vi.fn()
       } as never,
-      {
-        t: vi.fn((key: string) => key)
-      } as never
+      englishTestI18n
     );
 
     (component as { ownedPlanets: ClientPlanetDto[] }).ownedPlanets = [
@@ -114,9 +111,7 @@ describe('MissionPlannerViewComponent', () => {
       {
         autoOpenTutorial: vi.fn()
       } as never,
-      {
-        t: vi.fn((key: string) => key)
-      } as never
+      englishTestI18n
     );
 
     const originPlanet = createOwnedPlanet('Origin', { x: 1, y: 1, z: 1 }, {

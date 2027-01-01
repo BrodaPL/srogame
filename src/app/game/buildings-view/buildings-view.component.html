@@ -112,6 +112,9 @@
                       </td>
                       <td>{{ queueRow.estimatedTurnsForCompletion ?? '--' }}</td>
                       <td>
+                        <app-info-preview
+                          [label]="'buildings.preview.cancel' | t: { name: queueRow.buildingType }"
+                          [text]="buildingQueueCancelTitle(queueRow)" />
                         <button
                           type="button"
                           class="queue-management__cancel-button"
@@ -131,10 +134,7 @@
               <p class="game-dashboard__build-error">{{ buildingQueueActionError }}</p>
             }
           } @else {
-            <article class="planet-queue-card">
-              <h4 class="planet-view__section-title">{{ 'buildings.queue.emptyTitle' | t }}</h4>
-              <p class="overview-empty">{{ 'buildings.queue.emptyBody' | t }}</p>
-            </article>
+            <p class="queue-empty">{{ 'buildings.queue.emptyTitle' | t }}</p>
           }
         </section>
 
@@ -148,7 +148,7 @@
                     : ('buildings.list.facilitiesTitle' | t)
                 }}
               </h3>
-              <p class="overview-muted">{{ 'buildings.list.subtitle' | t }}</p>
+
             </div>
           </div>
 
@@ -177,20 +177,19 @@
                 <div class="buildings-view__building-main">
                   <h4 class="buildings-view__building-title">{{ building.type }}</h4>
                   <p class="buildings-view__building-meta">
-                    {{ 'buildings.list.level' | t: { level: buildingLevel(building.type) } }}
+                    {{ 'buildings.list.level' | t: { level: buildingLevel(building.type) } }} → {{ buildingLevel(building.type) + 1 }}
                   </p>
                 </div>
 
                 <div class="buildings-view__building-cost">
-                  @for (cost of buildingCostRows(building); track cost.label) {
+                  @for (cost of buildingCostRows(building); track cost.key) {
                     <span
                       class="game-dashboard__cost-chip"
                       [class.game-dashboard__cost-chip--insufficient]="!cost.isEnough"
                     >
-                      <span class="sr-only">{{ cost.label }}</span>
                       <img
                         class="game-dashboard__cost-chip-icon"
-                        [src]="resourceCostIconPath(cost.label)"
+                        [src]="resourceCostIconPath(cost.key)"
                         [alt]="cost.label"
                       />
                       {{ cost.amount }}
@@ -198,27 +197,19 @@
                   }
                 </div>
 
-                <div class="buildings-view__building-req">
-                  @if (unmetRequirementsLabel(building); as unmetLabel) {
-                    <span
-                      class="game-dashboard__req-warning"
-                      [appTooltip]="unmetRequirementsTooltip(building) ?? ''"
-                    >
-                      {{ unmetLabel }}
-                    </span>
-                  } @else {
-                    <span class="game-dashboard__req-ok">{{ 'buildings.list.ready' | t }}</span>
-                  }
-                </div>
-
+                @let blocker = buildingBlocker(building);
+                @let preview = buildingPreview(building).text;
+                @let queued = isBuildingQueued(building.type);
+                <span class="build-status" [class.build-status--ready]="!blocker"
+                  [class.build-status--paid]="queued" [appTooltip]="preview">
+                  {{ queued ? ('buildings.preview.paid' | t) : (blocker ?? ('buildings.preview.available' | t)) }}
+                </span>
                 <div class="buildings-view__building-action">
-                  <button
-                    type="button"
-                    class="game-dashboard__action-button"
-                    [disabled]="!canBuildBuilding(building)"
-                    [appTooltip]="buildingBuildTitle(building)"
-                    (click)="onBuildBuilding(building)"
-                  >
+                  <app-info-preview [label]="'buildings.preview.label' | t: { name: building.type }"
+                    [text]="preview" [context]="selectedPlanetId" />
+                  <button type="button" class="game-dashboard__action-button"
+                    [disabled]="blocker !== null" [appTooltip]="preview"
+                    (click)="onBuildBuilding(building)">
                     {{ buildingBuildLabel(building) }}
                   </button>
                   @if (buildingStartError(building); as error) {
@@ -232,39 +223,22 @@
       </div>
 
       <aside class="overview-card game-dashboard__rail" data-tutorial-id="buildings-planet-rail">
-        <div class="game-dashboard__section-head">
-          <div>
-            <h3>{{ 'buildings.sidebar.title' | t }}</h3>
-            <p class="overview-muted">{{ 'buildings.sidebar.subtitle' | t }}</p>
-          </div>
-        </div>
-
-        <div class="game-dashboard__rail-list">
-          @for (ownedPlanet of ownedPlanets; track trackPlanet($index, ownedPlanet)) {
-            <div
-              class="game-dashboard__planet-option"
-              [class.game-dashboard__planet-option--selected]="isSelectedPlanet(ownedPlanet)"
-              (click)="selectPlanet(ownedPlanet)"
-            >
-              <div class="game-dashboard__planet-select-row">
-                <span
-                  class="game-dashboard__planet-radio"
-                  [class.game-dashboard__planet-radio--selected]="isSelectedPlanet(ownedPlanet)"
-                ></span>
-                <span class="game-dashboard__planet-select-label">
-                  {{
-                    isSelectedPlanet(ownedPlanet)
-                      ? ('buildings.sidebar.selected' | t)
-                      : ('buildings.sidebar.select' | t)
-                  }}
-                </span>
-              </div>
-
-              <app-mini-planet-preview
-                [planet]="ownedPlanet"
-                [showDefaultActions]="false"
-                [isSelected]="isSelectedPlanet(ownedPlanet)"
-              ></app-mini-planet-preview>
+        <h3>{{ 'buildings.sidebar.title' | t }} <span>{{ ownedPlanets.length }}</span></h3>
+        <button type="button" class="planet-picker" [attr.aria-expanded]="planetListOpen"
+          aria-controls="building-planets" (click)="planetListOpen = !planetListOpen">
+          {{ selectedPlanetLabel() }} <span>{{ planetListOpen ? '▴' : '▾' }}</span>
+        </button>
+        <div id="building-planets" class="game-dashboard__rail-list" [class.is-open]="planetListOpen">
+          @for (ownedPlanet of ownedPlanets; track planetId(ownedPlanet)) {
+            <div class="planet-option" [class.is-selected]="isSelectedPlanet(ownedPlanet)">
+              <button type="button" class="planet-select" [disabled]="isBuildingQueueInteractionDisabled()"
+                [attr.aria-pressed]="isSelectedPlanet(ownedPlanet)"
+                (click)="selectPlanet(ownedPlanet)">
+                {{ (isSelectedPlanet(ownedPlanet) ? 'buildings.sidebar.selected' : 'buildings.sidebar.select') | t }}
+                · {{ planetId(ownedPlanet) }}
+              </button>
+              <app-mini-planet-preview [planet]="ownedPlanet" [showDefaultActions]="false"
+                [compact]="true" [isSelected]="isSelectedPlanet(ownedPlanet)" />
             </div>
           }
         </div>

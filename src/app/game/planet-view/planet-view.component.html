@@ -8,7 +8,7 @@
   } @else if (planet) {
     <div data-tutorial-id="planet-summary">
       <app-resources
-        [viewName]="'planetView.viewName' | t"
+        [viewName]="('planetView.viewName' | t) + ' · ' + planet.basicInfo.name + ' (' + planet.coordinates.x + ':' + planet.coordinates.y + ':' + planet.coordinates.z + ')'"
         [headerIndicators]="planetHeaderIndicators()"
         [metal]="metalDisplay"
         [crystal]="crystalDisplay"

@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { finalize, forkJoin } from 'rxjs';
 import { GameApiService } from '../../core/game-api.service';
+import { storedIncome } from '../ui/resource-forecast';
 import { PlayerSessionService } from '../../core/player-session.service';
 import { resolveApiErrorMessage } from '../../i18n/api-message.utils';
 import { I18nPipe } from '../../i18n/i18n.pipe';
@@ -394,6 +395,7 @@ export class ImperiumViewComponent implements OnInit {
       crystal: 0,
       deuterium: 0
     };
+    const totalStored = { metal: 0, crystal: 0, deuterium: 0 };
     const totalResourceCapacity = {
       metal: 0,
       crystal: 0,
@@ -422,18 +424,15 @@ export class ImperiumViewComponent implements OnInit {
     this.activeResearchRoles = 0;
 
     for (const planetVm of planetVms) {
-      totalResources.metal += planetVm.planet.objects.resources.metal;
-      totalResources.crystal += planetVm.planet.objects.resources.crystal;
-      totalResources.deuterium += planetVm.planet.objects.resources.deuterium;
-
-      totalIncome.metal += planetVm.metalIncome;
-      totalIncome.crystal += planetVm.crystalIncome;
-      totalIncome.deuterium += planetVm.deuteriumIncome;
-
       const resourceCapacity = this.resourceCapacity(planetVm.planet);
-      totalResourceCapacity.metal += resourceCapacity.metal;
-      totalResourceCapacity.crystal += resourceCapacity.crystal;
-      totalResourceCapacity.deuterium += resourceCapacity.deuterium;
+      for (const key of ['metal', 'crystal', 'deuterium'] as const) {
+        const current = planetVm.planet.objects.resources[key];
+        const rate = planetVm[`${key}Income`];
+        totalResources[key] += current;
+        totalIncome[key] += rate;
+        totalResourceCapacity[key] += resourceCapacity[key];
+        totalStored[key] += storedIncome(current, resourceCapacity[key], rate);
+      }
 
       totalEnergyUsed += planetVm.energy.used;
       totalEnergyAvailable += planetVm.energy.available;
@@ -467,17 +466,20 @@ export class ImperiumViewComponent implements OnInit {
     this.metalDisplay = {
       current: totalResources.metal,
       productionPerTurn: totalIncome.metal,
-      capacityPercent: this.capacityPercent(totalResources.metal, totalResourceCapacity.metal)
+      storedPerTurn: totalStored.metal,
+      capacity: totalResourceCapacity.metal,
     };
     this.crystalDisplay = {
       current: totalResources.crystal,
       productionPerTurn: totalIncome.crystal,
-      capacityPercent: this.capacityPercent(totalResources.crystal, totalResourceCapacity.crystal)
+      storedPerTurn: totalStored.crystal,
+      capacity: totalResourceCapacity.crystal,
     };
     this.deuteriumDisplay = {
       current: totalResources.deuterium,
       productionPerTurn: totalIncome.deuterium,
-      capacityPercent: this.capacityPercent(totalResources.deuterium, totalResourceCapacity.deuterium)
+      storedPerTurn: totalStored.deuterium,
+      capacity: totalResourceCapacity.deuterium,
     };
     this.energyDisplay = {
       used: this.roundNumber(totalEnergyUsed, 2),
@@ -771,16 +773,12 @@ export class ImperiumViewComponent implements OnInit {
     const energyEfficiency = energyDeficitEfficiencyMultiplier(energyState.available, energyState.used);
 
     const metal = Math.floor(
-      this.currentBuildingProduction(planet, BuildingType.METAL_MINE)
-      * adaptiveMultiplier
-      * planetaryParameters.metalModifier
-      * energyEfficiency
+      Math.floor(this.currentBuildingProduction(planet, BuildingType.METAL_MINE)
+        * adaptiveMultiplier * planetaryParameters.metalModifier) * energyEfficiency
     );
     const crystal = Math.floor(
-      this.currentBuildingProduction(planet, BuildingType.CRYSTAL_MINE)
-      * adaptiveMultiplier
-      * planetaryParameters.crystalModifier
-      * energyEfficiency
+      Math.floor(this.currentBuildingProduction(planet, BuildingType.CRYSTAL_MINE)
+        * adaptiveMultiplier * planetaryParameters.crystalModifier) * energyEfficiency
     );
     const deuterium = Math.floor(
       this.resolveFusionReactorOperationForPlanet(planet, techLevels).netDeuteriumIncome
@@ -914,7 +912,8 @@ export class ImperiumViewComponent implements OnInit {
       return 0;
     }
 
-    return Math.floor(rawProduction * this.powerUtilization(planet, buildingType));
+    return Math.floor(rawProduction * this.powerUtilization(planet, buildingType)
+      * this.structuralUtilization(planet, buildingType));
   }
 
   private currentBuildingProductionExact(planet: ClientPlanetDto, buildingType: BuildingType): number {
@@ -933,7 +932,8 @@ export class ImperiumViewComponent implements OnInit {
       return 0;
     }
 
-    return rawProduction * this.powerUtilization(planet, buildingType);
+    return rawProduction * this.powerUtilization(planet, buildingType)
+      * this.structuralUtilization(planet, buildingType);
   }
 
   private powerUtilization(planet: ClientPlanetDto, buildingType: BuildingType): number {
@@ -1180,7 +1180,8 @@ export class ImperiumViewComponent implements OnInit {
       return 0;
     }
 
-    return Math.floor(rawProduction * this.powerUtilization(planet, buildingType));
+    return Math.floor(rawProduction * this.powerUtilization(planet, buildingType)
+      * this.structuralUtilization(planet, buildingType));
   }
 
   private structuralUtilization(planet: ClientPlanetDto, buildingType: BuildingType): number {
@@ -1194,7 +1195,10 @@ export class ImperiumViewComponent implements OnInit {
       return 1;
     }
 
-    return Math.min(1, Math.max(0, structuralEntry.currentStructuralPoints / structuralEntry.maxStructuralPoints));
+    if (buildingType === BuildingType.TERRAFORMER) return 1;
+    const minimum = [BuildingType.JUMP_GATE, BuildingType.SENSOR_PHALANX, BuildingType.BOMB_DEPOT].includes(buildingType)
+      ? 0 : 0.02 + this.buildingLevel(planet, BuildingType.BUNKER_NETWORK) * 0.01;
+    return Math.min(1, Math.max(minimum, structuralEntry.currentStructuralPoints / structuralEntry.maxStructuralPoints));
   }
 
   private buildingLevel(planet: ClientPlanetDto, buildingType: BuildingType): number {
@@ -1239,14 +1243,6 @@ export class ImperiumViewComponent implements OnInit {
     }
 
     return true;
-  }
-
-  private capacityPercent(current: number, capacity: number): number | null {
-    if (!Number.isFinite(capacity) || capacity <= 0) {
-      return null;
-    }
-
-    return Math.round((current / capacity) * 100);
   }
 
   private coordinatesLabel(planet: ClientPlanetDto): string {

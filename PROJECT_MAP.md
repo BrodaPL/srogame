@@ -826,6 +826,12 @@ Tutorial maintenance:
 
 ## Where To Change
 
+Shared game UI and construction previews
+- `src/app/game/ui/top-menu/` and `src/styles.css` own the sticky navigation, turn controls and shared visual states. The right-side space is used by the star-system preview in Galactic View.
+- `src/app/game/ui/resources/` renders planet and empire summaries. Views provide amounts, capacities and production. `src/app/game/ui/resource-forecast.ts` estimates saving time and storage-limited gains. Imperium sums the gains after applying each planet's storage limit.
+- `src/app/shared/tooltip/info-preview.component.ts` provides a separate touch and keyboard control for reading hints next to commands. `tooltip.service.ts` handles transient mouse hints. Keep the preview outside the command button.
+- `src/app/game/buildings-view/` owns planet selection, construction availability, preview rows and queue interactions. The same preview rows feed the info button and the detail dialog. The compact planet summary comes from `src/app/game/ui/mini-planet-preview/`.
+
 Add or change a game route:
 - `src/app/app.routes.ts`
 - target component under `src/app/game/` or another top-level feature folder

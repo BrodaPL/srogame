@@ -14,6 +14,7 @@
   } @else {
     <div data-tutorial-id="imperium-summary-bar">
       <app-resources
+        [aggregate]="true"
         [viewName]="'imperium.summary.viewName' | t:{ playerName: playerName }"
         [metal]="metalDisplay"
         [crystal]="crystalDisplay"

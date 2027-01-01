@@ -1,4 +1,17 @@
 export const buildingsEn = {
+  preview: {
+    paid: 'Paid',
+    label: 'Upgrade preview · {{name}}',
+    cancel: 'Cancellation details · {{name}}',
+    cost: 'Cost', missing: 'Missing', after: 'After payment',
+    stock: 'Low resources', full: 'Queue full', busy: 'Sending…',
+    nominal: 'nominal', consumption: 'Max. energy use',
+    saving: 'Estimated saving time at current income (turns)',
+    blocked: 'Current net income or storage capacity prevents saving this amount.',
+    duration: 'Construction only at current power (turns)',
+    noIndustry: 'No industrial power.',
+    available: 'Available'
+  },
   loading: {
     title: 'Loading Buildings',
     body: 'Owned planets and building data are being prepared.',

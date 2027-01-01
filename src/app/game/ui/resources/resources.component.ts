@@ -1,11 +1,15 @@
-import { Component, Input } from '@angular/core';
+import { Component, Input, inject } from '@angular/core';
+import { I18nService } from '../../../i18n/i18n.service';
+import { InfoPreviewComponent } from '../../../shared/tooltip/info-preview.component';
 import { RouterLink } from '@angular/router';
 import { TooltipDirective } from '../../../shared/tooltip/tooltip.directive';
+import { storedIncome } from '../resource-forecast';
 
 export type ResourceDisplay = {
   current?: number | null;
   productionPerTurn?: number | null;
-  capacityPercent?: number | null;
+  storedPerTurn?: number;
+  capacity?: number | null;
   used?: number | null;
   available?: number | null;
 };
@@ -43,10 +47,12 @@ export type ResourceTitleLink = {
 
 @Component({
   selector: 'app-resources',
-  imports: [RouterLink, TooltipDirective],
+  imports: [RouterLink, TooltipDirective, InfoPreviewComponent],
   templateUrl: './resources.component.html'
 })
 export class ResourcesComponent {
+  private readonly i18n = inject(I18nService);
+  protected readonly materials = ['metal', 'crystal', 'deuterium'] as const;
   protected readonly resourceIcons = {
     metal: 'images/icons/normal/metal_big.png',
     crystal: 'images/icons/normal/crystal_big.png',
@@ -55,6 +61,7 @@ export class ResourcesComponent {
     powers: 'images/icons/normal/industry_big.png'
   } as const;
 
+  @Input() aggregate = false;
   @Input() viewName = '';
   @Input() titlePrefix = '';
   @Input() titleLink: ResourceTitleLink | null = null;
@@ -67,51 +74,68 @@ export class ResourcesComponent {
   @Input() energyTooltip: string | null = null;
   @Input() powers: PlanetPowersDisplay | null = null;
 
-  protected formatResource(resource: ResourceDisplay | null): string {
-    if (!resource) {
-      return '--';
-    }
-
-    if (resource.used !== null && resource.used !== undefined
-      && resource.available !== null && resource.available !== undefined) {
-      return `${resource.used}/${resource.available}`;
-    }
-
-    if (resource.current !== null && resource.current !== undefined) {
-      return `${resource.current}`;
-    }
-
-    if (resource.productionPerTurn !== null && resource.productionPerTurn !== undefined) {
-      const sign = resource.productionPerTurn >= 0 ? '+' : '';
-      return `${sign}${resource.productionPerTurn} / turn`;
-    }
-
-    return '--';
+  protected label(key: string): string {
+    return this.i18n.t('common.resources.' + key);
   }
 
-  protected formatCapacitySuffix(resource: ResourceDisplay | null): string {
-    if (!resource || resource.capacityPercent === null || resource.capacityPercent === undefined) {
-      return '';
-    }
-
-    return ` [${resource.capacityPercent}%]`;
+  protected number(value: number | null | undefined, signed = false): string {
+    if (value == null || !Number.isFinite(value)) return '—';
+    return (signed && value > 0 ? '+' : '') + value.toLocaleString(this.i18n.language(), {
+      maximumFractionDigits: 2
+    });
   }
 
-  protected formatCapacityIndicator(resource: ResourceDisplay | null): string | null {
-    if (!resource || resource.capacityPercent === null || resource.capacityPercent === undefined) {
-      return null;
-    }
-
-    return `[${resource.capacityPercent}%]`;
+  protected income(resource: ResourceDisplay | null): string {
+    const rate = resource?.productionPerTurn;
+    if (rate == null || resource?.current == null || resource.capacity == null) return '—';
+    const gain = resource.storedPerTurn ?? storedIncome(resource.current, resource.capacity, rate);
+    return this.number(gain, true) + ' / ' + this.label('turn');
   }
 
-  protected formatIncome(resource: ResourceDisplay | null): string | null {
-    if (!resource || resource.productionPerTurn === null || resource.productionPerTurn === undefined) {
-      return null;
+  protected storageText(name: string, value: ResourceDisplay | null): string {
+    const lines = [
+      this.label(name) + ' · ' + this.label('storage'),
+      this.number(value?.current) + ' / ' + this.number(value?.capacity),
+      this.label('available') + ' · ' + this.number(value?.productionPerTurn, true),
+      this.label('stored') + ' · ' + this.income(value)
+    ];
+    // Totals across colonies cannot predict when each local warehouse will fill.
+    if (!this.aggregate && value?.capacity && value.current != null &&
+        value.productionPerTurn && value.productionPerTurn > 0 && value.current < value.capacity) {
+      const turns = Math.ceil((value.capacity - value.current) / value.productionPerTurn);
+      lines.push(this.i18n.t('common.resources.untilFull', { turns }));
     }
+    return lines.join('\n');
+  }
 
-    const sign = resource.productionPerTurn >= 0 ? '+' : '';
-    return `${sign}${resource.productionPerTurn} / turn`;
+  protected balance(): string {
+    if (this.energy?.used == null || this.energy.available == null) return '—';
+    return this.number(this.energy.available - this.energy.used, true);
+  }
+
+  protected energyText(): string {
+    return [this.label('energy'), this.label('used') + ' / ' + this.label('available'),
+      this.number(this.energy?.used) + ' / ' + this.number(this.energy?.available),
+      this.energyTooltip].filter(Boolean).join('\n');
+  }
+
+  protected powerText(): string {
+    const p = this.powers;
+    if (!p) return '—';
+    const split = (base: number, drones?: number | null, total?: number | null) =>
+      drones != null && total != null
+        ? this.number(base) + ' + ' + this.number(drones) + ' (' + this.label('drones') + ') = ' + this.number(total)
+        : this.number(base);
+    const lines = [
+      this.label('powers'),
+      this.label('industry') + '  ' + split(p.industryPower, p.droneIndustryPower, p.totalIndustryPower),
+      this.label('shipyard') + '  ' + split(p.shipyardPower, p.droneShipyardPower, p.totalShipyardPower),
+      this.label('research') + '  ' + this.number(p.researchPower)
+    ];
+    for (const key of ['shipRepair', 'industryRepair', 'droneRepair'] as const) {
+      if (p[key] != null) lines.push(this.label(key) + '  ' + this.number(p[key]));
+    }
+    return lines.join('\n');
   }
 
   protected isEnergyOverloaded(resource: ResourceDisplay | null): boolean {
@@ -137,40 +161,9 @@ export class ResourcesComponent {
     return usagePercent >= 90 && !this.isEnergyAtHundred(resource);
   }
 
-  protected isEnergySafe(resource: ResourceDisplay | null): boolean {
-    const usagePercent = this.energyUsagePercent(resource);
-    if (usagePercent === null) {
-      return false;
-    }
-
-    return usagePercent < 90;
-  }
-
-  protected energyOverloadLabel(resource: ResourceDisplay | null): string {
-    return this.isEnergyOverloaded(resource) ? ' ! ' : '';
-  }
-
-  protected isStorageOverLimit(resource: ResourceDisplay | null): boolean {
-    const percent = resource?.capacityPercent;
-    return percent !== null && percent !== undefined && percent > 100;
-  }
-
-  protected isStorageNearLimit(resource: ResourceDisplay | null): boolean {
-    const percent = resource?.capacityPercent;
-    return percent !== null && percent !== undefined && percent > 75 && percent <= 100;
-  }
-
-  protected isStorageNormal(resource: ResourceDisplay | null): boolean {
-    const percent = resource?.capacityPercent;
-    return percent !== null && percent !== undefined && percent <= 75;
-  }
-
-  protected formatPower(value: number | null | undefined): string {
-    if (value === null || value === undefined || !Number.isFinite(value)) {
-      return '--';
-    }
-
-    return `${Math.floor(value)}`;
+  protected storagePercent(value: ResourceDisplay | null): number | null {
+    if (value?.current == null || !value.capacity || value.capacity <= 0) return null;
+    return value.current / value.capacity * 100;
   }
 
   private energyUsagePercent(resource: ResourceDisplay | null): number | null {

@@ -1434,41 +1434,30 @@ export class ProductionViewComponent implements OnInit {
 
     this.metalDisplay = {
       current: resources.metal,
-      productionPerTurn: this.roundNumber(
+      productionPerTurn: Math.floor(
         this.resourceGain(
           BuildingType.METAL_MINE,
           adaptiveTechLevel,
           planet.info.planetaryParameters.metalModifier,
         ) * energyEfficiency,
-        2,
       ),
-      capacityPercent: this.capacityPercent(
-        resources.metal,
-        this.storageCapacity(BuildingType.METAL_STORAGE),
-      ),
+      capacity: this.storageCapacity(BuildingType.METAL_STORAGE),
     };
     this.crystalDisplay = {
       current: resources.crystal,
-      productionPerTurn: this.roundNumber(
+      productionPerTurn: Math.floor(
         this.resourceGain(
           BuildingType.CRYSTAL_MINE,
           adaptiveTechLevel,
           planet.info.planetaryParameters.crystalModifier,
         ) * energyEfficiency,
-        2,
       ),
-      capacityPercent: this.capacityPercent(
-        resources.crystal,
-        this.storageCapacity(BuildingType.CRYSTAL_STORAGE),
-      ),
+      capacity: this.storageCapacity(BuildingType.CRYSTAL_STORAGE),
     };
     this.deuteriumDisplay = {
       current: resources.deuterium,
-      productionPerTurn: this.roundNumber(fusionOperation.netDeuteriumIncome, 2),
-      capacityPercent: this.capacityPercent(
-        resources.deuterium,
-        this.storageCapacity(BuildingType.DEUTERIUM_TANK),
-      ),
+      productionPerTurn: Math.floor(fusionOperation.netDeuteriumIncome),
+      capacity: this.storageCapacity(BuildingType.DEUTERIUM_TANK),
     };
 
     this.energyDisplay = { used: energy.used, available: energy.available };
@@ -1987,7 +1976,7 @@ export class ProductionViewComponent implements OnInit {
     adaptiveTechLevel: number,
     planetaryModifier: number,
   ): number {
-    return (
+    return Math.floor(
       this.currentBuildingProduction(buildingType) *
       (1 + adaptiveTechLevel / 100) *
       planetaryModifier
@@ -2225,14 +2214,6 @@ export class ProductionViewComponent implements OnInit {
       buildingType,
       this.roundNumber(Math.min(maxConsumption, Math.max(0, powerConsumption)), 2),
     );
-  }
-
-  private capacityPercent(current: number, capacity: number): number | null {
-    if (!Number.isFinite(capacity) || capacity <= 0) {
-      return null;
-    }
-
-    return Math.round((current / capacity) * 100);
   }
 
   private planetId(planet: ClientPlanetDto): string {

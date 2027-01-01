@@ -1,4 +1,5 @@
 import '@angular/compiler';
+import { englishTestI18n } from '../../i18n/testing/runtime-text-test.utils';
 import { convertToParamMap } from '@angular/router';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -39,7 +40,8 @@ describe('GalacticViewComponent', () => {
       } as never,
       {
         autoOpenTutorial: vi.fn()
-      } as never
+      } as never,
+      englishTestI18n
     );
 
     component.ngOnInit();
@@ -96,7 +98,8 @@ describe('GalacticViewComponent', () => {
       } as never,
       {
         autoOpenTutorial: vi.fn()
-      } as never
+      } as never,
+      englishTestI18n
     );
 
     component.ngOnInit();
@@ -148,7 +151,8 @@ function createComponentWithPresentation(data: GalaxyPresentationDataDto): Galac
     } as never,
     {
       autoOpenTutorial: vi.fn()
-    } as never
+    } as never,
+    englishTestI18n
   );
 }
 

@@ -38,34 +38,36 @@
       {{ 'topMenu.nav.botAi' | t }}
     </a>
   }
-  <span class="top-menu__spacer" aria-hidden="true"></span>
-  @if (hasCurrentTutorial()) {
-    <button class="top-menu__button top-menu__button--help" type="button" (click)="openCurrentTutorial()">
-      ?
-    </button>
-  }
-  @if (showAutoSkipTurnControl()) {
+  <div class="top-menu__controls">
+    @if (hasCurrentTutorial()) {
+      <button class="top-menu__button top-menu__button--help" type="button" (click)="openCurrentTutorial()">
+        ?
+      </button>
+    }
+    @if (showAutoSkipTurnControl()) {
+      <button
+        class="top-menu__button"
+        type="button"
+        [class.top-menu__button--active]="isAutoSkipTurnEnabled()"
+        [appTooltip]="autoSkipTurnTooltip()"
+        (click)="toggleAutoSkipTurn()">
+        {{ 'topMenu.actions.auto' | t }}
+      </button>
+      <app-info-preview [label]="'topMenu.actions.auto' | t" [text]="autoSkipTurnTooltip()" />
+    }
+    @if (isScheduledTurnsEnabled()) {
+      <span class="top-menu__turn top-menu__turn--scheduled">
+        {{ scheduledTurnsCountdownLabel() }}
+      </span>
+    }
     <button
-      class="top-menu__button"
+      class="top-menu__button top-menu__button--end-turn"
       type="button"
-      [class.top-menu__button--active]="isAutoSkipTurnEnabled()"
-      [appTooltip]="autoSkipTurnTooltip()"
-      (click)="toggleAutoSkipTurn()">
-      {{ 'topMenu.actions.auto' | t }}
+      [disabled]="isProcessingTurn() || isScheduledTurnsEnabled() || isEndTurnBlockedByMail() || isEndTurnBlockedByOnlineRequirement() || isWaitingForOtherPlayers()"
+      (click)="endTurn()">
+      {{ endTurnLabel() }}
     </button>
-  }
-  @if (isScheduledTurnsEnabled()) {
-    <span class="top-menu__turn top-menu__turn--scheduled">
-      {{ scheduledTurnsCountdownLabel() }}
-    </span>
-  }
-  <button
-    class="top-menu__button top-menu__button--end-turn"
-    type="button"
-    [disabled]="isProcessingTurn() || isScheduledTurnsEnabled() || isEndTurnBlockedByMail() || isEndTurnBlockedByOnlineRequirement() || isWaitingForOtherPlayers()"
-    (click)="endTurn()">
-    {{ endTurnLabel() }}
-  </button>
+  </div>
 </nav>
 @if (showStickyMailButton()) {
   <a class="top-menu__mail-sticky" routerLink="/game/mail">

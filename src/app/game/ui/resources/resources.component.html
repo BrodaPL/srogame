@@ -44,123 +44,51 @@
     }
   </div>
   <div class="resources-bar__items">
-    <div class="resource">
-      <img class="resource__icon" [src]="resourceIcons.metal" alt="" aria-hidden="true" />
-      <span class="resource__label">Metal</span>
-      <span class="resource__value">
-        {{ formatResource(metal) }}
-      </span>
-      @if (formatCapacityIndicator(metal); as capacity) {
-        <span
-          class="resource__capacity"
-          [class.resource__capacity--normal]="isStorageNormal(metal)"
-          [class.resource__capacity--near]="isStorageNearLimit(metal)"
-          [class.resource__capacity--over]="isStorageOverLimit(metal)"
-        >
-          {{ capacity }}
-        </span>
-      }
-      @if (formatIncome(metal); as income) {
-        <span class="resource__sub-value">{{ income }}</span>
-      }
-    </div>
-    <div class="resource">
-      <img class="resource__icon" [src]="resourceIcons.crystal" alt="" aria-hidden="true" />
-      <span class="resource__label">Crystal</span>
-      <span class="resource__value">
-        {{ formatResource(crystal) }}
-      </span>
-      @if (formatCapacityIndicator(crystal); as capacity) {
-        <span
-          class="resource__capacity"
-          [class.resource__capacity--normal]="isStorageNormal(crystal)"
-          [class.resource__capacity--near]="isStorageNearLimit(crystal)"
-          [class.resource__capacity--over]="isStorageOverLimit(crystal)"
-        >
-          {{ capacity }}
-        </span>
-      }
-      @if (formatIncome(crystal); as income) {
-        <span class="resource__sub-value">{{ income }}</span>
-      }
-    </div>
-    <div class="resource">
-      <img class="resource__icon" [src]="resourceIcons.deuterium" alt="" aria-hidden="true" />
-      <span class="resource__label">Deuterium</span>
-      <span class="resource__value">
-        {{ formatResource(deuterium) }}
-      </span>
-      @if (formatCapacityIndicator(deuterium); as capacity) {
-        <span
-          class="resource__capacity"
-          [class.resource__capacity--normal]="isStorageNormal(deuterium)"
-          [class.resource__capacity--near]="isStorageNearLimit(deuterium)"
-          [class.resource__capacity--over]="isStorageOverLimit(deuterium)"
-        >
-          {{ capacity }}
-        </span>
-      }
-      @if (formatIncome(deuterium); as income) {
-        <span class="resource__sub-value">{{ income }}</span>
-      }
-    </div>
+    @for (key of materials; track key) {
+      @let value = this[key];
+      @let percent = storagePercent(value);
+      <div class="resource" [attr.data-material]="key">
+        <img class="resource__icon" [src]="resourceIcons[key]" alt="" />
+        <span class="resource__label">{{ label(key) }}</span>
+        <app-info-preview [label]="label(key)" [text]="storageText(key, value)" [context]="titleSuffix" />
+        <strong class="resource__value">{{ number(value?.current) }}</strong>
+        <div class="resource__income">
+          <span [class.resource__danger]="(value?.productionPerTurn ?? 0) < 0">{{ income(value) }}</span>
+          @if (percent != null) {
+            <span class="resource__percent" [class.resource__warning]="percent > 75 && percent <= 100"
+              [class.resource__danger]="percent > 100">{{ number(percent) }}%</span>
+          }
+        </div>
+        @if (percent != null) {
+          <div class="resource__track" aria-hidden="true">
+            <div [style.width.%]="percent" [class.resource__warning]="percent > 75 && percent <= 100"
+              [class.resource__danger]="percent > 100"></div>
+          </div>
+        }
+      </div>
+    }
     <div class="resource" [appTooltip]="energyTooltip ?? ''">
-      <img class="resource__icon resource__icon--compact" [src]="resourceIcons.energy" alt="" aria-hidden="true" />
-      <span class="resource__label">Energy</span>
-      <span
-        class="resource__value"
-        [class.resource__value--energy-over]="isEnergyOverloaded(energy)"
-        [class.resource__value--energy-full]="isEnergyAtHundred(energy)"
-        [class.resource__value--energy-near]="isEnergyNearLimit(energy)"
-        [class.resource__value--energy-safe]="isEnergySafe(energy)"
-      >
-        {{ formatResource(energy) }}{{ energyOverloadLabel(energy) }}
+      <img class="resource__icon" [src]="resourceIcons.energy" alt="" />
+      <span class="resource__label">{{ label('energy') }}</span>
+      <app-info-preview [label]="label('energy')" [text]="energyText()" [context]="titleSuffix" />
+      <strong class="resource__value" [class.resource__danger]="isEnergyOverloaded(energy)"
+        [class.resource__warning]="isEnergyNearLimit(energy) || isEnergyAtHundred(energy)">
+        {{ number(energy?.used) }} / {{ number(energy?.available) }}
+      </strong>
+      <span class="resource__income" [class.resource__danger]="isEnergyOverloaded(energy)">
+        {{ label('balance') }} {{ balance() }}
       </span>
     </div>
     <div class="resource resource--power">
-      <img class="resource__icon resource__icon--compact" [src]="resourceIcons.powers" alt="" aria-hidden="true" />
-      <span class="resource__label">Powers</span>
-      <span
-        class="resource__power-line"
-        [class.resource__power-line--limited]="powers?.industryPowerLimited"
-      >
-        @if (powers?.droneIndustryPower !== null && powers?.droneIndustryPower !== undefined && powers?.totalIndustryPower !== null && powers?.totalIndustryPower !== undefined) {
-          Industry: {{ formatPower(powers?.industryPower) }} + {{ formatPower(powers?.droneIndustryPower) }} = {{ formatPower(powers?.totalIndustryPower) }}
-        } @else {
-          Industry: {{ formatPower(powers?.industryPower) }}
-        }
-      </span>
-      <span
-        class="resource__power-line"
-        [class.resource__power-line--limited]="powers?.shipyardPowerLimited"
-      >
-        @if (powers?.droneShipyardPower !== null && powers?.droneShipyardPower !== undefined && powers?.totalShipyardPower !== null && powers?.totalShipyardPower !== undefined) {
-          Shipyard: {{ formatPower(powers?.shipyardPower) }} + {{ formatPower(powers?.droneShipyardPower) }} = {{ formatPower(powers?.totalShipyardPower) }}
-        } @else {
-          Shipyard: {{ formatPower(powers?.shipyardPower) }}
-        }
-      </span>
-      <span
-        class="resource__power-line"
-        [class.resource__power-line--limited]="powers?.researchPowerLimited"
-      >
-        Research: {{ formatPower(powers?.researchPower) }}
-      </span>
-      @if (powers?.shipRepair !== null && powers?.shipRepair !== undefined) {
-        <span class="resource__power-line resource__power-line--detail">
-          Ship repair: {{ formatPower(powers?.shipRepair) }}
-        </span>
-      }
-      @if (powers?.industryRepair !== null && powers?.industryRepair !== undefined) {
-        <span class="resource__power-line resource__power-line--detail">
-          Industry repair: {{ formatPower(powers?.industryRepair) }}
-        </span>
-      }
-      @if (powers?.droneRepair !== null && powers?.droneRepair !== undefined) {
-        <span class="resource__power-line resource__power-line--detail">
-          Drone repair: {{ formatPower(powers?.droneRepair) }}
-        </span>
-      }
+      <img class="resource__icon" [src]="resourceIcons.powers" alt="" />
+      <span class="resource__label">{{ label('powers') }}</span>
+      <app-info-preview [label]="label('powers')" [text]="powerText()" [context]="titleSuffix" />
+      <span [class.resource__warning]="powers?.industryPowerLimited">{{ label('industry') }}
+        <b>{{ number(powers?.totalIndustryPower ?? powers?.industryPower) }}</b></span>
+      <span [class.resource__warning]="powers?.shipyardPowerLimited">{{ label('shipyard') }}
+        <b>{{ number(powers?.totalShipyardPower ?? powers?.shipyardPower) }}</b></span>
+      <span [class.resource__warning]="powers?.researchPowerLimited">{{ label('research') }}
+        <b>{{ number(powers?.researchPower) }}</b></span>
     </div>
   </div>
 </section>

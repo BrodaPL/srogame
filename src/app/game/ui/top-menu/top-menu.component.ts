@@ -11,11 +11,12 @@ import { I18nService } from '../../../i18n/i18n.service';
 import { TutorialOverlayComponent } from '../../../tutorial/tutorial-overlay.component';
 import { TutorialService } from '../../../tutorial/tutorial.service';
 import { formatDurationLabel, getMultiplayerAutoSkipIdleMs } from '../../multiplayer-test-timing';
+import { InfoPreviewComponent } from '../../../shared/tooltip/info-preview.component';
 import { TooltipDirective } from '../../../shared/tooltip/tooltip.directive';
 
 @Component({
   selector: 'app-top-menu',
-  imports: [RouterLink, RouterLinkActive, TutorialOverlayComponent, TooltipDirective, I18nPipe],
+  imports: [RouterLink, RouterLinkActive, TutorialOverlayComponent, TooltipDirective, InfoPreviewComponent, I18nPipe],
   templateUrl: './top-menu.component.html',
   styleUrl: './top-menu.component.css'
 })

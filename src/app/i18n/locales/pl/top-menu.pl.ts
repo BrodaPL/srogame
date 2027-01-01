@@ -15,16 +15,16 @@ export const topMenuPl = {
   actions: {
     auto: 'Auto',
     scheduledTurns: 'Zaplanowane Tury',
-    endTurn: 'Zakoncz Ture {{turn}}'
+    endTurn: 'Zakończ turę {{turn}}'
   },
   status: {
-    nextScheduledTurnUnknown: 'Nastepna zaplanowana tura --',
-    nextScheduledTurnIn: 'Nastepna tura za {{time}}',
+    nextScheduledTurnUnknown: 'Następna zaplanowana tura --',
+    nextScheduledTurnIn: 'Następna tura za {{time}}',
     readyWaiting: 'Gotowe. Oczekiwanie na innych graczy.',
     readyWaitingFor: 'Gotowe. Oczekiwanie na: {{players}}.'
   },
   hints: {
-    autoSkipTooltip: 'Auto skip tury podczas AFK. Po {{idleDuration}} bezczynnosci w tej grze multiplayer twoje tury beda automatycznie pomijane. Po 30 minutach bezczynnosci zostaniesz usuniety z aktywnej obecnosci multiplayer.'
+    autoSkipTooltip: 'Po {{idleDuration}} bezczynności w tej grze twoje tury będą automatycznie pomijane. Po 30 minutach bezczynności utracisz status aktywnego gracza.'
   },
   notices: {
     mailRequiresAttention: 'Poczta wymaga uwagi ({{count}})'

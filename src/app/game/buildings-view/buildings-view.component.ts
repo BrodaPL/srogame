@@ -13,7 +13,6 @@ import {
   buildingProductionLabel,
   contextualBuildingProductionLabel,
 } from '../../models/buildings/building-production-label';
-import { BuildingRequirement } from '../../models/buildings/building-requirement';
 import { BuildingType } from '../../models/enums/building-type';
 import { ShipType } from '../../models/enums/ship-type';
 import { TechnologyType } from '../../models/enums/technology-type';
@@ -31,8 +30,6 @@ import {
   resolveFusionReactorOperation,
   type FusionReactorOperation,
 } from '../../models/planets/fusion-reactor-operation';
-import { ResourcesPack } from '../../models/resources-pack';
-import { TechRequirement } from '../../models/tech/tech-requirement';
 import {
   industryPowerMultiplier,
   researchPowerMultiplier,
@@ -57,6 +54,9 @@ import {
   ResourcesComponent,
   ResourceTitleLink,
 } from '../ui/resources/resources.component';
+import { InfoPreviewComponent } from '../../shared/tooltip/info-preview.component';
+import { savingTurns } from '../ui/resource-forecast';
+import { smallResourceCostIconPath, type ResourceCostIconKey } from '../ui/resource-cost-icon-path';
 import { TooltipDirective } from '../../shared/tooltip/tooltip.directive';
 import { TopMenuComponent } from '../ui/top-menu/top-menu.component';
 
@@ -68,6 +68,7 @@ type EnergyState = {
 };
 
 type BuildingCostRowVm = {
+  key: ResourceCostIconKey;
   label: string;
   amount: number;
   isEnough: boolean;
@@ -101,6 +102,7 @@ type BuildingQueueRowVm = {
     CdkDragHandle,
     PlanetObjectDialogComponent,
     TooltipDirective,
+    InfoPreviewComponent,
     I18nPipe,
   ],
   templateUrl: './buildings-view.component.html',
@@ -117,6 +119,12 @@ export class BuildingsViewComponent implements OnInit {
   protected loadError: string | null = null;
   protected selectedMode: BuildingsMode = 'r';
   protected ownedPlanets: ClientPlanetDto[] = [];
+  protected planetListOpen = false;
+  private readonly previews = new Map<BuildingType, {
+    rows: PlanetObjectDetailRow[];
+    text: string;
+  }>();
+
   protected selectedPlanetId: string | null = null;
   protected metalDisplay: ResourceDisplay | null = null;
   protected crystalDisplay: ResourceDisplay | null = null;
@@ -136,7 +144,7 @@ export class BuildingsViewComponent implements OnInit {
   private readonly buildingCurrentStructuralPointsByType = new Map<BuildingType, number>();
   private readonly buildingQueueTypes = new Set<BuildingType>();
   private readonly techLevelsByType = new Map<TechnologyType, number>();
-  private readonly buildingStartInFlightByType = new Set<BuildingType>();
+  protected readonly resourceCostIconPath = smallResourceCostIconPath;
   private readonly buildingStartErrorByType = new Map<BuildingType, string>();
 
   constructor(
@@ -174,10 +182,6 @@ export class BuildingsViewComponent implements OnInit {
   protected setMode(mode: BuildingsMode): void {
     this.selectedMode = mode;
     history.replaceState(history.state, '', location.pathname + (mode === 'f' ? '?m=f' : ''));
-  }
-
-  protected trackPlanet(_index: number, planet: ClientPlanetDto): string {
-    return this.planetId(planet);
   }
 
   protected trackQueueRow(_index: number, row: BuildingQueueRowVm): string {
@@ -225,6 +229,8 @@ export class BuildingsViewComponent implements OnInit {
   }
 
   protected selectPlanet(planet: ClientPlanetDto): void {
+    if (this.isBuildingQueueInteractionDisabled()) return;
+    this.planetListOpen = false;
     this.selectedPlanetId = this.planetId(planet);
     this.rebuildSelectedPlanetState();
   }
@@ -255,41 +261,14 @@ export class BuildingsViewComponent implements OnInit {
 
   protected buildingCostRows(building: Building): BuildingCostRowVm[] {
     const currentResources = this.selectedPlanet()?.objects.resources;
-    const cost = this.buildingNextLevelCost(building);
+    const cost = building.getCostForLevel(this.buildingNextLevel(building));
 
-    return [
-      {
-        label: 'M',
-        amount: cost.metal,
-        isEnough: (currentResources?.metal ?? 0) >= cost.metal,
-      },
-      {
-        label: 'C',
-        amount: cost.crystal,
-        isEnough: (currentResources?.crystal ?? 0) >= cost.crystal,
-      },
-      {
-        label: 'D',
-        amount: cost.deuterium,
-        isEnough: (currentResources?.deuterium ?? 0) >= cost.deuterium,
-      },
-    ];
-  }
-
-  protected resourceCostIconPath(label: string): string {
-    switch (label) {
-      case 'M':
-      case 'Metal':
-        return 'images/icons/small/metal.png';
-      case 'C':
-      case 'Crystal':
-        return 'images/icons/small/crystal.png';
-      case 'D':
-      case 'Deuterium':
-        return 'images/icons/small/deuter.png';
-      default:
-        return '';
-    }
+    return (['metal', 'crystal', 'deuterium'] as const).map(key => ({
+      key,
+      label: this.i18n.t('common.resources.' + key),
+      amount: cost[key],
+      isEnough: (currentResources?.[key] ?? 0) >= cost[key],
+    }));
   }
 
   protected unmetRequirementRows(building: Building): BuildingRequirementRowVm[] {
@@ -297,25 +276,16 @@ export class BuildingsViewComponent implements OnInit {
   }
 
   protected unmetRequirementsLabel(building: Building): string | null {
-    const unmetRows = this.unmetRequirementRows(building);
-    if (unmetRows.length === 0) {
+    const rows = this.buildingRequirementRows(building);
+    const unmet = rows.filter(row => !row.isMet).length;
+    if (unmet === 0) {
       return null;
     }
 
-    const totalRows = this.buildingRequirementRows(building).length;
     return this.i18n.t('buildings.requirements.unmet', {
-      unmet: unmetRows.length,
-      total: totalRows,
+      unmet,
+      total: rows.length,
     });
-  }
-
-  protected unmetRequirementsTooltip(building: Building): string | null {
-    const unmetRows = this.unmetRequirementRows(building);
-    if (unmetRows.length === 0) {
-      return null;
-    }
-
-    return unmetRows.map((row) => row.label).join('\n');
   }
 
   protected buildingBuildLabel(building: Building): string {
@@ -330,67 +300,99 @@ export class BuildingsViewComponent implements OnInit {
     return this.i18n.t('buildings.actions.build');
   }
 
-  protected buildingBuildTitle(building: Building): string {
-    if (this.isBuildingQueueFull()) {
-      return this.i18n.t('buildings.actions.queueFull');
-    }
-
-    if (this.buildingStartInFlightByType.has(building.type)) {
-      return this.i18n.t('buildings.actions.addingToQueue');
-    }
-
-    if (this.isBuildingUnderConstruction(building.type)) {
-      return this.i18n.t('buildings.actions.underConstructionTitle');
-    }
-
-    if (this.isBuildingQueued(building.type)) {
-      return this.i18n.t('buildings.actions.queuedTitle');
-    }
-
-    if (!this.canBuildBuilding(building)) {
-      return this.i18n.t('buildings.actions.requirementsOrResources');
-    }
-
-    return this.i18n.t('buildings.actions.addToQueue');
+  protected buildingBlocker(building: Building): string | null {
+    const planet = this.selectedPlanet();
+    if (!planet || planet.info.ownerId === null) return this.i18n.t('buildings.summary.noPlanetSelected');
+    if (this.isBuildingQueueInteractionDisabled()) return this.i18n.t('buildings.preview.busy');
+    if (this.isBuildingQueued(building.type)) return this.buildingBuildLabel(building);
+    if (this.isBuildingQueueFull()) return this.i18n.t('buildings.preview.full');
+    const requirements = this.unmetRequirementsLabel(building);
+    if (requirements) return requirements;
+    return this.buildingCostRows(building).every(row => row.isEnough)
+      ? null : this.i18n.t('buildings.preview.stock');
   }
 
-  protected canBuildBuilding(building: Building): boolean {
-    const planet = this.selectedPlanet();
-    if (!planet || planet.info.ownerId === null) {
-      return false;
+  protected buildingPreview(building: Building) {
+    if (this.isBuildingQueueInteractionDisabled()) {
+      return { rows: [], text: this.i18n.t('buildings.preview.busy') };
     }
+    const cached = this.previews.get(building.type);
+    if (cached) return cached;
+    const rows = this.upgradeRows(building);
+    const level = this.buildingLevel(building.type);
+    const text = [
+      `${building.type} · L${level} → L${level + 1}`,
+      ...rows.map(row => row.value ? row.label + ' · ' + row.value : row.label),
+    ].join('\n');
+    const preview = { rows, text };
+    this.previews.set(building.type, preview);
+    return preview;
+  }
 
-    if (this.buildingStartInFlightByType.has(building.type)) {
-      return false;
+  private upgradeRows(building: Building): PlanetObjectDetailRow[] {
+    const level = this.buildingLevel(building.type);
+    const number = (value: number) => value.toLocaleString(this.i18n.language());
+    const label = (key: string) => this.i18n.t('buildings.preview.' + key);
+    const blocker = this.buildingBlocker(building);
+    const rows: PlanetObjectDetailRow[] = [{
+      label: this.i18n.t('buildings.dialog.status'),
+      value: blocker ?? label('available'),
+    }];
+    const queued = this.isBuildingQueued(building.type)
+      ? this.buildingQueueRows().find(row => row.buildingType === building.type)
+      : undefined;
+    if (queued) {
+      rows.push({ label: this.i18n.t('buildings.table.eta'), value: String(queued.estimatedTurnsForCompletion ?? '—') });
+    } else {
+      rows.push(...this.unmetRequirementRows(building).map(row => ({
+        label: this.i18n.t('buildings.requirements.missing'), value: row.label
+      })));
+      const budget = this.buildingCostRows(building).map(({key, label, amount}) => {
+        const display = this[`${key}Display`];
+        return {
+          label,
+          current: display?.current ?? 0,
+          cost: amount,
+          income: display?.productionPerTurn ?? 0,
+          capacity: display?.capacity ?? 0,
+        };
+      });
+      const missing = budget.filter(r => r.cost > r.current);
+      rows.push({ label: label('cost'), value: budget.map(r => r.label + ' ' + number(r.cost)).join('  ') });
+      if (missing.length) {
+        rows.push({ label: label('missing'), tone: 'bad',
+          value: missing.map(r => r.label + ' ' + number(r.cost - r.current)).join('  ') });
+        const turns = savingTurns(budget);
+        rows.push(turns === null ? { label: label('blocked'), value: '' }
+          : { label: label('saving'), value: number(turns) });
+      } else if (!blocker) {
+        rows.push({ label: label('after'),
+          value: budget.map(r => r.label + ' ' + number(r.current - r.cost)).join('  ') });
+      }
+      // Idle drones switch to construction as soon as the queue has work.
+      const power = this.currentIndustryPower() + this.currentDroneProductionRouting().basePower;
+      rows.push(power > 0 ? {
+        label: label('duration'),
+        value: number(Math.ceil(this.baseConstructionTime(building.type, level + 1) / power)),
+      } : { label: label('noIndustry'), value: '' });
     }
-
-    if (this.isBuildingQueueFull()) {
-      return false;
+    if (building.production1[level] != null && building.type !== BuildingType.FUSION_REACTOR) {
+      rows.push({
+        label: this.buildingProductionLabel(building) + ' (' + label('nominal') + ')',
+        value: number(this.getRawProductionAtLevel(building, level)) + ' → ' + number(building.production1[level]),
+      });
+      if (building.powerConsumption > 0) {
+        rows.push({ label: label('consumption'),
+          value: number(level * building.powerConsumption) + ' → ' + number((level + 1) * building.powerConsumption) });
+      }
+    } else {
+      rows.push({ label: this.buildingDescription(building), value: '' });
     }
-
-    if (this.isBuildingQueued(building.type)) {
-      return false;
-    }
-
-    const levelWeAreUpgradingTo = this.buildingLevel(building.type) + 1;
-    const cost = building.getCostForLevel(levelWeAreUpgradingTo);
-    if (!this.hasEnoughResources(cost)) {
-      return false;
-    }
-
-    if (!this.hasBuildingRequirements(building.buildingRequirements, levelWeAreUpgradingTo)) {
-      return false;
-    }
-
-    if (!this.hasTechRequirements(building.techRequirements, levelWeAreUpgradingTo)) {
-      return false;
-    }
-
-    return true;
+    return rows;
   }
 
   protected onBuildBuilding(building: Building): void {
-    if (!this.canBuildBuilding(building)) {
+    if (this.buildingBlocker(building)) {
       return;
     }
 
@@ -400,7 +402,7 @@ export class BuildingsViewComponent implements OnInit {
       return;
     }
 
-    this.buildingStartInFlightByType.add(building.type);
+    this.buildingQueueMutationInFlight = true;
     this.buildingStartErrorByType.delete(building.type);
     this.cdr.markForCheck();
 
@@ -416,18 +418,13 @@ export class BuildingsViewComponent implements OnInit {
       .pipe(
         timeout(10000),
         finalize(() => {
-          this.buildingStartInFlightByType.delete(building.type);
+          this.buildingQueueMutationInFlight = false;
           this.cdr.markForCheck();
         }),
       )
       .subscribe({
         next: (updatedPlanet) => {
-          this.ownedPlanets = this.ownedPlanets.map((entry) =>
-            this.planetId(entry) === this.planetId(updatedPlanet) ? updatedPlanet : entry,
-          );
-          this.selectedPlanetId = this.planetId(updatedPlanet);
-          this.rebuildSelectedPlanetState();
-          this.cdr.markForCheck();
+          this.applyUpdatedPlanet(updatedPlanet);
         },
         error: (error: { error?: { error?: string } }) => {
           this.buildingStartErrorByType.set(
@@ -508,7 +505,7 @@ export class BuildingsViewComponent implements OnInit {
   }
 
   protected onBuildingQueueDrop(event: CdkDragDrop<BuildingQueueRowVm[]>): void {
-    if (event.previousIndex === event.currentIndex || this.buildingQueueMutationInFlight) {
+    if (event.previousIndex === event.currentIndex || this.isBuildingQueueInteractionDisabled()) {
       return;
     }
 
@@ -557,7 +554,7 @@ export class BuildingsViewComponent implements OnInit {
   }
 
   protected onCancelBuildingQueue(row: BuildingQueueRowVm): void {
-    if (this.buildingQueueMutationInFlight) {
+    if (this.isBuildingQueueInteractionDisabled()) {
       return;
     }
 
@@ -633,12 +630,12 @@ export class BuildingsViewComponent implements OnInit {
   }
 
   private rebuildSelectedPlanetState(): void {
+    this.previews.clear();
     this.buildingLevelsByType.clear();
     this.buildingCurrentPowerByType.clear();
     this.buildingCurrentStructuralPointsByType.clear();
     this.buildingQueueTypes.clear();
     this.techLevelsByType.clear();
-    this.buildingStartInFlightByType.clear();
     this.buildingStartErrorByType.clear();
     this.buildingQueueActionError = null;
     this.buildingQueueMutationInFlight = false;
@@ -712,32 +709,30 @@ export class BuildingsViewComponent implements OnInit {
 
     this.metalDisplay = {
       current: resources.metal,
-      productionPerTurn: this.roundNumber(
+      productionPerTurn: Math.floor(
         this.resourceGain(
           BuildingType.METAL_MINE,
           adaptiveTechLevel,
           planet.info.planetaryParameters.metalModifier,
         ) * energyEfficiency,
-        2,
       ),
-      capacityPercent: this.capacityPercent(resources.metal, metalCapacity),
+      capacity: metalCapacity,
     };
     this.crystalDisplay = {
       current: resources.crystal,
-      productionPerTurn: this.roundNumber(
+      productionPerTurn: Math.floor(
         this.resourceGain(
           BuildingType.CRYSTAL_MINE,
           adaptiveTechLevel,
           planet.info.planetaryParameters.crystalModifier,
         ) * energyEfficiency,
-        2,
       ),
-      capacityPercent: this.capacityPercent(resources.crystal, crystalCapacity),
+      capacity: crystalCapacity,
     };
     this.deuteriumDisplay = {
       current: resources.deuterium,
-      productionPerTurn: this.roundNumber(fusionOperation.netDeuteriumIncome, 2),
-      capacityPercent: this.capacityPercent(resources.deuterium, deuteriumCapacity),
+      productionPerTurn: Math.floor(fusionOperation.netDeuteriumIncome),
+      capacity: deuteriumCapacity,
     };
 
     this.energyDisplay = {
@@ -1089,7 +1084,7 @@ export class BuildingsViewComponent implements OnInit {
         value: String(
           currentLevel > 0
             ? this.currentBuildingDetailProduction(building)
-            : this.detailProductionAtLevel(building, 1),
+            : this.getProductionAtLevel(building, 1),
         ),
       });
     }
@@ -1185,6 +1180,9 @@ export class BuildingsViewComponent implements OnInit {
 
     const sections: PlanetObjectDetailSection[] = [
       this.createDetailSection(this.i18n.t('buildings.dialog.summary'), summaryRows),
+      this.createDetailSection(this.i18n.t('buildings.preview.label', { name: building.type }),
+        this.buildingPreview(building).rows,
+      ),
       this.createDetailSection(this.i18n.t('buildings.dialog.currentState'), stateRows),
       this.createDetailSection(
         this.buildingCostHeader(building),
@@ -1227,14 +1225,7 @@ export class BuildingsViewComponent implements OnInit {
 
   private detailRowsFromCostRows(rows: BuildingCostRowVm[]): PlanetObjectDetailRow[] {
     return rows.map((row) => ({
-      label:
-        row.label === 'M'
-          ? this.i18n.t('buildings.labels.metal')
-          : row.label === 'C'
-            ? this.i18n.t('buildings.labels.crystal')
-            : row.label === 'D'
-              ? this.i18n.t('buildings.labels.deuterium')
-              : row.label,
+      label: row.label,
       value: String(row.amount),
       tone: row.isEnough ? 'default' : 'bad',
     }));
@@ -1269,54 +1260,11 @@ export class BuildingsViewComponent implements OnInit {
     });
   }
 
-  private hasBuildingRequirements(
-    requirements: BuildingRequirement[],
-    levelWeAreUpgradingTo: number,
-  ): boolean {
-    for (const requirement of requirements) {
-      const requiredLevel = Math.ceil(levelWeAreUpgradingTo * requirement.level);
-      const currentLevel = this.buildingLevel(requirement.building);
-      if (currentLevel < requiredLevel) {
-        return false;
-      }
-    }
-
-    return true;
-  }
-
-  private hasTechRequirements(
-    requirements: TechRequirement[],
-    levelWeAreUpgradingTo: number,
-  ): boolean {
-    for (const requirement of requirements) {
-      const requiredLevel = Math.ceil(levelWeAreUpgradingTo * requirement.level);
-      const currentLevel = this.techLevel(requirement.tech);
-      if (currentLevel < requiredLevel) {
-        return false;
-      }
-    }
-
-    return true;
-  }
-
   private techLevel(techType: TechnologyType): number {
     return this.techLevelsByType.get(techType) ?? 0;
   }
 
-  private hasEnoughResources(cost: ResourcesPack): boolean {
-    const resources = this.selectedPlanet()?.objects.resources;
-    if (!resources) {
-      return false;
-    }
-
-    return (
-      resources.metal >= cost.metal &&
-      resources.crystal >= cost.crystal &&
-      resources.deuterium >= cost.deuterium
-    );
-  }
-
-  private isBuildingQueued(buildingType: BuildingType): boolean {
+  protected isBuildingQueued(buildingType: BuildingType): boolean {
     return this.buildingQueueTypes.has(buildingType);
   }
 
@@ -1338,7 +1286,7 @@ export class BuildingsViewComponent implements OnInit {
     adaptiveTechLevel: number,
     planetaryModifier: number,
   ): number {
-    return (
+    return Math.floor(
       this.currentBuildingProduction(buildingType) *
       (1 + adaptiveTechLevel / 100) *
       planetaryModifier
@@ -1367,20 +1315,6 @@ export class BuildingsViewComponent implements OnInit {
     return this.getProductionAtLevelExact(blueprint, level);
   }
 
-  private getProductionAtLevel(building: Building, level: number): number {
-    const baseProduction = this.getRawProductionAtLevel(building, level);
-    if (baseProduction <= 0) {
-      return 0;
-    }
-
-    const utilization = this.powerUtilizationAtLevel(
-      building.type,
-      level,
-      building.powerConsumption ?? 0,
-    );
-    return Math.floor(baseProduction * utilization);
-  }
-
   private getProductionAtLevelExact(building: Building, level: number): number {
     const baseProduction = this.getRawProductionAtLevel(building, level);
     if (baseProduction <= 0) {
@@ -1392,10 +1326,10 @@ export class BuildingsViewComponent implements OnInit {
       level,
       building.powerConsumption ?? 0,
     );
-    return baseProduction * utilization;
+    return baseProduction * utilization * this.structuralUtilizationAtLevel(building.type, level);
   }
 
-  private detailProductionAtLevel(building: Building, level: number): number {
+  private getProductionAtLevel(building: Building, level: number): number {
     const baseProduction = this.getRawProductionAtLevel(building, level);
     if (baseProduction <= 0) {
       return 0;
@@ -1415,7 +1349,7 @@ export class BuildingsViewComponent implements OnInit {
       return this.currentFusionReactorOperation().powerOutput;
     }
 
-    return this.detailProductionAtLevel(building, this.buildingLevel(building.type));
+    return this.getProductionAtLevel(building, this.buildingLevel(building.type));
   }
 
   private getRawProductionAtLevel(building: Building, level: number): number {
@@ -1553,16 +1487,6 @@ export class BuildingsViewComponent implements OnInit {
     return this.buildingLevel(building.type) + 1;
   }
 
-  private buildingNextLevelCost(building: Building): ResourcesPack {
-    const currentLevel = this.buildingLevel(building.type);
-    const multiplier = 2 ** currentLevel;
-    return new ResourcesPack(
-      building.basicCost.metal * multiplier,
-      building.basicCost.crystal * multiplier,
-      building.basicCost.deuterium * multiplier,
-    );
-  }
-
   private initializeBuildingCurrentPowerConsumption(): void {
     const defaults = this.createDefaultPowerConsumptionMap(this.buildingLevelsByType);
     for (const [buildingType, maxConsumption] of defaults.entries()) {
@@ -1634,15 +1558,7 @@ export class BuildingsViewComponent implements OnInit {
     return Math.max(0, Math.floor(cost.getTotalResourceAmount()));
   }
 
-  private capacityPercent(current: number, capacity: number): number | null {
-    if (!Number.isFinite(capacity) || capacity <= 0) {
-      return null;
-    }
-
-    return Math.round((current / capacity) * 100);
-  }
-
-  private planetId(planet: ClientPlanetDto): string {
+  protected planetId(planet: ClientPlanetDto): string {
     return `${planet.coordinates.x}:${planet.coordinates.y}:${planet.coordinates.z}`;
   }
 

@@ -1,8 +1,16 @@
 # UI 1.5 — audyt i plan zmian
 
-**31 grudnia 2026 r. · Etap planowania · Bez zmian w aplikacji**
+**1 stycznia 2027 r. · Etapy 0 i 1 · Budynki gotowe do oceny**
 
-Cel dla gracza jest prosty. Po wejściu do znanego widoku ma od razu widzieć, na której planecie działa, co może zrobić i jak sprawdzić konsekwencje rozkazu. Pierwszą próbą będzie rozbudowa kopalni w Budynkach. Łączy ona większość problemów wspólnych dla całej gry.
+Po wejściu do znanego widoku gracz ma od razu widzieć, na której planecie działa, co może zrobić i jak sprawdzić konsekwencje rozkazu. Pierwszą próbą jest rozbudowa kopalni w Budynkach.
+
+### Wynik pierwszej iteracji
+
+- Wdrożono wspólne menu, pięć kafelków zasobów, osobne ⓘ i reorganizację Budynków z wyborem planety zależnym od szerokości panelu. Obliczenia podglądu nie zmieniają mechaniki. Czas zebrania zakłada stałe wydobycie bez dostaw i wydatków. Czas samej budowy pomija oczekiwanie za wcześniejszymi pozycjami.
+- W Chrome przy szerokości 1366 px panel zasobów w Budynkach zmalał ze 180 do 123 px. Przed zmianą wiersz zachodził na panel planet o 85 px. Po zmianie oba panele rozdziela 12 px. Zachowano rezerwę po prawej. Zrzuty przedstawiają różne losowe planety przy tych samych ustawieniach startowych.
+- Wydobycie kryształu na starcie po uwzględnieniu energii wynosiło 6,5. Serwer przyznaje 6 całych jednostek. Pasek pokazuje przyrost, który zmieści się w magazynie, a ⓘ również produkcję. W Imperium przyrost sumowany jest po ograniczeniu go osobno na każdej planecie.
+- Sprawdzono szerokości od 360 do 1920 px, PL i EN, klawiaturę, emulowany dotyk 390 × 844, grę z czterema planetami, dwuklik, odmowę serwera, ponowienie, pełną kolejkę i anulowanie. Próba dotykowa odbyła się w Chrome na komputerze. Pozostaje weryfikacja na fizycznym telefonie w obu trybach przeglądarki.
+- Lokalny zestaw porównawczy jest w `tmp/ui15/porownanie.html`. Materiały w `tmp/` nie są częścią repozytorium. Po ocenie Budynków kolejny etap obejmuje Produkcję, Obronę, Badania, Planetę i Imperium. Tamte widoki otrzymały na razie zmiany wspólne i korekty danych do paska.
 
 ## 1. Uzgodniony zakres
 
@@ -21,7 +29,7 @@ W 1.5 utrzymujemy jeden obecny projekt, te same trasy, uprawnienia, zapis i regu
 
 Przegląd obejmuje 27 ekranów z [app.routes.ts](src/app/app.routes.ts), wspólną powłokę `/game`, szablony Angular, style i logikę wybranych kontrolek. Lokalny materiał porównawczy to 26 zapisanych polskich zrzutów 1440 × 1000 z 13 czerwca 2026 r. w `tmp/localization-browser-audit/pl-*.png`. Pliki tymczasowe mogą być dostępne tylko lokalnie. Bot Debug oceniono z kodu. Wynik 53 kontroli z wcześniejszego audytu językowego nie mierzy jakości układu.
 
-Zrzuty pokazują przede wszystkim początek gry. Wnioski wizualne wymagają odtworzenia na aktualnym buildzie, zwłaszcza po zmianach od czerwca. Stany zaawansowane, tryby telefonu i zachowanie interakcji są scenariuszami do sprawdzenia. W tym audycie nie prowadzono nowej sesji przeglądarkowej.
+Poniższe obserwacje opisują stan sprzed zmian. Pierwotny audyt z 31 grudnia opierał się głównie na zrzutach z początku gry i analizie kodu. Wyniki późniejszych prób w przeglądarce podano powyżej.
 
 | Dowód | Wpływ na grę | Pierwsza zmiana |
 |---|---|---|

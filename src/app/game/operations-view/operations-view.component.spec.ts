@@ -1,4 +1,5 @@
 import '@angular/compiler';
+import { englishTestI18n } from '../../i18n/testing/runtime-text-test.utils';
 import { describe, expect, it, vi } from 'vitest';
 import { OperationsViewComponent } from './operations-view.component';
 import type { ClientCoordinates, ClientPlanetDto, PlayerSession } from '../../models/game-api-types';
@@ -22,7 +23,8 @@ describe('OperationsViewComponent', () => {
       {
         autoOpenTutorial: vi.fn()
       } as never,
-      router as never
+      router as never,
+      englishTestI18n
     );
 
     (component as { ownedPlanets: ClientPlanetDto[] }).ownedPlanets = [
@@ -47,7 +49,8 @@ describe('OperationsViewComponent', () => {
       {
         autoOpenTutorial: vi.fn()
       } as never,
-      router as never
+      router as never,
+      englishTestI18n
     );
 
     (component as { openCoordinatesInGalaxy(coords: ClientCoordinates): void }).openCoordinatesInGalaxy({
@@ -81,7 +84,8 @@ describe('OperationsViewComponent', () => {
       {
         autoOpenTutorial: vi.fn()
       } as never,
-      createRouter() as never
+      createRouter() as never,
+      englishTestI18n
     );
 
     (component as { activeFleets: Array<{ fleetId: number; missionType: FleetMissionType }> }).activeFleets = [
@@ -95,7 +99,7 @@ describe('OperationsViewComponent', () => {
     expect((component as { filteredActiveFleets(): Array<{ fleetId: number }> }).filteredActiveFleets().map((fleet) => fleet.fleetId))
       .toEqual([1, 3]);
     expect((component as { filteredFleetCountLabel(): string | null }).filteredFleetCountLabel())
-      .toBe('Showing 2 of 3 active fleets.');
+      .toBe('Active fleets shown: 2 / 3');
   });
 });
 

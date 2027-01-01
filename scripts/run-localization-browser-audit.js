@@ -35,7 +35,7 @@ const ROUTES = [
   { id: 'diplomacy', path: '/game/diplomacy', en: 'Diplomacy', pl: 'Dyplomacja' },
   { id: 'researches', path: '/game/researches', en: 'Research Labs', pl: 'Laboratoria badawcze' },
   { id: 'production', path: '/game/production', en: 'Current Shipyard Queue', pl: 'Aktualna kolejka stoczni' },
-  { id: 'buildings', path: '/game/buildings', en: 'Current Building Queue', pl: 'Aktualna kolejka budynkow' },
+  { id: 'buildings', path: '/game/buildings', en: 'Current Building Queue', pl: 'Aktualna kolejka budynków' },
   { id: 'defence', path: '/game/defence', en: 'Defences', pl: 'Obrona' },
   { id: 'operations', path: '/game/operations', en: 'Operations', pl: 'Operacje' },
   { id: 'mission-planner', path: '/game/mission-planner', en: 'Mission Planner', pl: 'Planer Misji' },
@@ -226,6 +226,31 @@ function routeUrl(route, homePlanet) {
   return `${BASE_UI_URL}${route.path}?x=${x}&y=${y}&z=${z}`;
 }
 
+async function checkBuildingPreview(page, language) {
+  const row = page.locator('[data-tutorial-id="buildings-primary-row"]');
+  const trigger = row.locator('app-info-preview button');
+  const panel = row.locator('.info-panel:popover-open');
+  const commands = [];
+  const observe = (request) => {
+    if (request.method() === 'POST' && request.url().includes('/building-queue')) {
+      commands.push(request.url());
+    }
+  };
+  page.on('request', observe);
+  try {
+    await trigger.click({ timeout: 5000 });
+    await panel.waitFor({ timeout: 3000 });
+    const text = await panel.innerText();
+    assert(text.includes(language === 'pl' ? 'Koszt' : 'Cost'), 'Missing localized upgrade cost.');
+    assert(text.includes(language === 'pl' ? 'Kryształ' : 'Crystal'), 'Missing localized crystal label.');
+    await page.keyboard.press('Escape');
+    await panel.waitFor({ state: 'hidden', timeout: 3000 });
+    assert(commands.length === 0, 'Reading the upgrade preview sent a building command.');
+  } finally {
+    page.off('request', observe);
+  }
+}
+
 async function inspectRoute(page, route, language, homePlanet, monitor) {
   const start = monitorStart(monitor);
   const expected = route[language];
@@ -250,6 +275,7 @@ async function inspectRoute(page, route, language, homePlanet, monitor) {
     if (!expectedVisible) {
       result.issues.push(`Expected localized text is not visible: ${expected}`);
     }
+    if (route.id === 'buildings') await checkBuildingPreview(page, language);
 
     const inspection = await page.evaluate(() => {
       const bodyText = document.body?.innerText ?? '';
