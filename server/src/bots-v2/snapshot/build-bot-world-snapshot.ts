@@ -156,8 +156,12 @@ function buildEmpireSnapshot(
     }
   }
 
+  const strategicDiplomaticFactions = resolveStrategicDiplomaticFactions(galaxy, player);
   return {
-    fleetPlan: buildFleetPlan(player.botProfileId, planets, deployed, atWar),
+    fleetPlan: buildFleetPlan(player.botProfileId, planets, deployed, atWar, {
+      identity: `${galaxy.name}/${player.playerId}`,
+      factions: strategicDiplomaticFactions
+    }),
     outboundTargets,
     ownedPlanetCount: planets.length,
     computerTechnologyLevel,
@@ -197,7 +201,7 @@ function buildEmpireSnapshot(
     hasCriticalStorageProblem: planets.some((planet) => planet.blockers.storageBlocked),
     intelCandidates: resolveIntelCandidates(galaxy, player, planets.length),
     strategicMilitaryTargets: resolveStrategicMilitaryTargets(galaxy, player),
-    strategicDiplomaticFactions: resolveStrategicDiplomaticFactions(galaxy, player)
+    strategicDiplomaticFactions
   };
 }
 
@@ -1254,6 +1258,7 @@ function resolveStrategicDiplomaticFactions(
               z: planet.basicInfo.order
             },
             intelDepth: resolveEspionageIntelDepth(report),
+            combatIntelAge: Math.max(0, galaxy.currentTurn - (preferredBattleObservation(report, latestBattleObservation)?.turn ?? report.createdTurn)),
             lastRelevantReportAge: Math.max(0, galaxy.currentTurn - report.createdTurn),
             anomaliesAndNoise: report.planetaryParameters.anomaliesAndNoise,
             averageBuildingLevel: report.averageBuildingLevel,
@@ -2517,34 +2522,31 @@ function resolveWeightedResourceValue(resources: {
   );
 }
 
-function resolveKnownShipCountsForStrategicMilitary(
+function preferredBattleObservation(
   report: NonNullable<Planet['lastReportData'] extends Map<number, infer T> ? T : never>,
   latestBattleObservation: ReturnType<typeof resolveLatestBattleObservation>
-): Partial<Record<ShipTypeId, number>> {
+) {
   const reportHasCombatIntel = (
     (report.hasTotalDefencesIntel || report.defences.length > 0)
     && (report.hasTotalShipsIntel || report.ships.size > 0)
   );
-  if (latestBattleObservation && (!reportHasCombatIntel || latestBattleObservation.turn > report.createdTurn)) {
-    return latestBattleObservation.survivingShipsByType;
-  }
+  return latestBattleObservation && (!reportHasCombatIntel || latestBattleObservation.turn > report.createdTurn)
+    ? latestBattleObservation : null;
+}
 
-  return Object.fromEntries(report.ships.entries()) as Partial<Record<ShipTypeId, number>>;
+function resolveKnownShipCountsForStrategicMilitary(
+  report: NonNullable<Planet['lastReportData'] extends Map<number, infer T> ? T : never>,
+  latestBattleObservation: ReturnType<typeof resolveLatestBattleObservation>
+): Partial<Record<ShipTypeId, number>> {
+  return preferredBattleObservation(report, latestBattleObservation)?.survivingShipsByType
+    ?? Object.fromEntries(report.ships.entries()) as Partial<Record<ShipTypeId, number>>;
 }
 
 function resolveKnownDefenceCountsForStrategicMilitary(
   report: NonNullable<Planet['lastReportData'] extends Map<number, infer T> ? T : never>,
   latestBattleObservation: ReturnType<typeof resolveLatestBattleObservation>
 ): Partial<Record<DefenceTypeId, number>> {
-  const reportHasCombatIntel = (
-    (report.hasTotalDefencesIntel || report.defences.length > 0)
-    && (report.hasTotalShipsIntel || report.ships.size > 0)
-  );
-  if (latestBattleObservation && (!reportHasCombatIntel || latestBattleObservation.turn > report.createdTurn)) {
-    return latestBattleObservation.survivingDefencesByType;
-  }
-
-  return Object.fromEntries(
+  return preferredBattleObservation(report, latestBattleObservation)?.survivingDefencesByType ?? Object.fromEntries(
     report.defences.map((entry) => [entry.type, entry.amount] satisfies [DefenceTypeId, number])
   ) as Partial<Record<DefenceTypeId, number>>;
 }

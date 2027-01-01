@@ -31,6 +31,8 @@ import { normalizeRequestCreationProposal } from '../execution/bot-request-creat
 import { normalizeDiplomacyDecisionProposal } from '../execution/bot-diplomacy-decision-adapters.js';
 import { normalizeDiplomacyProposal } from '../execution/bot-diplomacy-proposal-adapters.js';
 import type { CreateFleetMissionCommand } from '../../game-commands/fleet-commands.ts';
+import { isSupportRequestAllowedForStatus } from '../../game-commands/support-request-commands.js';
+import * as resourcesModule from '../../../../src/app/models/resources-pack.js';
 import {
   BUILDING_BLUEPRINTS,
   calculateFuelCost,
@@ -42,6 +44,7 @@ import {
 import { resolveModule } from '../../esm-module.js';
 
 const { BuildingType } = resolveModule(buildingTypeModule) as typeof import('../../../../src/app/models/enums/building-type.js');
+const { ResourcesPack } = resolveModule(resourcesModule) as typeof import('../../../../src/app/models/resources-pack.js');
 const { DiplomaticStatus } = resolveModule(diplomaticStatusModule) as typeof import('../../../../src/app/models/diplomacy/diplomatic-status.js');
 const { DefenceType } = resolveModule(defenceTypeModule) as typeof import('../../../../src/app/models/enums/defence-type.js');
 const { FleetMissionType } = resolveModule(fleetMissionTypeModule) as typeof import('../../../../src/app/models/enums/fleet-mission-type.js');
@@ -158,6 +161,7 @@ export class BotSupervisorV2 implements BotSupervisor {
     }
 
     const accepted: BotProposal[] = [];
+    const relations = new Map(snapshot.empire.strategicDiplomaticFactions.map(f => [f.playerId, f.currentStatus]));
     const pending: BotProposal[] = [];
     const usedPlanetBuildSlots = new Set<string>();
     const usedPlanetShipyardSlots = new Set<string>();
@@ -183,16 +187,35 @@ export class BotSupervisorV2 implements BotSupervisor {
       }
 
       if (REQUEST_ACTION_KINDS.has(entry.proposal.kind)) {
+        const payload = entry.proposal.requestPayload;
+        if (payload.supportType === 'RESOURCE_SUPPORT' && payload.decision !== 'REJECT') {
+          const source = supportSource(snapshot, entry.proposal.requestedResources, reservedQueueResourcesByPlanet);
+          if (!source) {
+            rejected.push({ proposalId: entry.proposal.proposalId, reason: 'insufficient_support_resources' });
+            continue;
+          }
+          reserveQueueResources(entry.proposal, source, reservedQueueResourcesByPlanet);
+        }
         accepted.push({ ...entry.proposal, status: 'ACCEPTED' });
         continue;
       }
 
       if (DIPLOMACY_ACTION_KINDS.has(entry.proposal.kind)) {
+        const decision = normalizeDiplomacyDecisionProposal(entry.proposal);
+        if (decision.ok && decision.value.decision === 'ACCEPT') {
+          relations.set(decision.value.targetPlayerId, decision.value.requestedStatus);
+        }
         accepted.push({ ...entry.proposal, status: 'ACCEPTED' });
         continue;
       }
 
       if (entry.proposal.kind === 'REQUEST_CREATION') {
+        const request = normalizeRequestCreationProposal(entry.proposal);
+        const status = request.ok && relations.get(request.value.targetPlayerId);
+        if (request.ok && status && !isSupportRequestAllowedForStatus(request.value.supportType, status)) {
+          rejected.push({ proposalId: entry.proposal.proposalId, reason: 'support_not_allowed_after_treaty' });
+          continue;
+        }
         accepted.push({ ...entry.proposal, status: 'ACCEPTED' });
         continue;
       }
@@ -203,6 +226,18 @@ export class BotSupervisorV2 implements BotSupervisor {
       }
 
       if (FLEET_ACTION_KINDS.has(entry.proposal.kind)) {
+        // The executor applies accepted treaty decisions before launching fleets.
+        if (entry.proposal.requestPayload.missionType === FleetMissionType.ARMAMENT_DELIVERY
+          && entry.proposal.targetCoordinates) {
+          const target = toCoordinatesKey(entry.proposal.targetCoordinates);
+          const ally = snapshot.empire.strategicDiplomaticFactions.find(faction =>
+            faction.knownPlanets.some(planet => toCoordinatesKey(planet.coordinates) === target)
+          );
+          if (ally && relations.get(ally.playerId) !== DiplomaticStatus.ALLIED) {
+            rejected.push({ proposalId: entry.proposal.proposalId, reason: 'armament_target_not_allied' });
+            continue;
+          }
+        }
         if (acceptedFleetCount >= maxFleetExecutions) {
           rejected.push({ proposalId: entry.proposal.proposalId, reason: 'fleet_slot_cap_reached' });
           continue;
@@ -907,6 +942,26 @@ function evaluateQueueProposal(
   };
 }
 
+// Support approval immediately debits one planet, before queue and fleet commands.
+// Match resolveBestResourceSupportSourcePlanet, including its coordinate tie-break.
+function supportSource(
+  snapshot: BotWorldSnapshot,
+  required: BotProposal['requestedResources'],
+  reserved: Map<string, BotProposal['requestedResources']>
+): string | undefined {
+  const cost = new ResourcesPack(required.metal, required.crystal, required.deuterium);
+  return snapshot.planets.map(({ coordinates, localResources }) => {
+    const key = toCoordinatesKey(coordinates);
+    const used = reserved.get(key);
+    const available = new ResourcesPack(localResources.metal - (used?.metal ?? 0),
+      localResources.crystal - (used?.crystal ?? 0), localResources.deuterium - (used?.deuterium ?? 0));
+    return { key, coordinates, available };
+  }).filter(p => p.available.isSufficient(cost)).sort((a, b) =>
+    b.available.getTotalValuedResourceAmount() - a.available.getTotalValuedResourceAmount()
+    || a.coordinates.x - b.coordinates.x || a.coordinates.y - b.coordinates.y || a.coordinates.z - b.coordinates.z
+  )[0]?.key;
+}
+
 function reserveQueueResources(
   proposal: BotProposal,
   planetKey: string,
@@ -1125,13 +1180,17 @@ function buildPendingRetryProposals(memory: BotMemoryV2, snapshot: BotWorldSnaps
       )
     )
     .filter((commitment) => {
-      if (!isStaleColonizeCommitment(snapshot, commitment.executionPayload)) {
+      const { technologyType, nextLevel } = commitment.executionPayload;
+      const completedResearch = commitment.kind === 'RESEARCH' && commitment.subsystemId === 'RESEARCH'
+        && typeof technologyType === 'string' && typeof nextLevel === 'number'
+        && snapshot.planets.some(planet => getSnapshotTechnologyLevel(planet, technologyType as TechnologyTypeT) >= nextLevel);
+      if (!completedResearch && !isStaleColonizeCommitment(snapshot, commitment.executionPayload)) {
         return true;
       }
 
       commitment.status = 'EXPIRED';
       commitment.updatedTurn = turn;
-      commitment.cancelReason = 'colonize_target_no_longer_available';
+      commitment.cancelReason = completedResearch ? 'research_level_completed' : 'colonize_target_no_longer_available';
       return false;
     })
     .map((commitment): BotProposal => ({

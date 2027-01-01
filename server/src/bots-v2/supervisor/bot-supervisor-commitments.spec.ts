@@ -9,6 +9,63 @@ import type { BotProposal, BotWorldSnapshot } from '../bot-v2-types.ts';
 import { BotSupervisorV2 } from './bot-supervisor.js';
 
 describe('bot supervisor commitments', () => {
+  it('respects a same-turn alliance downgrade before requesting support or sending armaments', () => {
+    const snapshot = createSnapshot({ metal: 500, crystal: 500, deuterium: 500 }, {
+      maxActiveFleetCount: 3, ships: { [ShipType.CARRIER]: 1 }
+    });
+    const delivery = createFleetProposal(FleetMissionType.ARMAMENT_DELIVERY, ShipType.CARRIER);
+    snapshot.empire.strategicDiplomaticFactions.push({
+      playerId: 7, currentStatus: DiplomaticStatus.ALLIED,
+      knownPlanets: [{ coordinates: delivery.targetCoordinates! }]
+    } as BotWorldSnapshot['empire']['strategicDiplomaticFactions'][number]);
+    const treaty: BotProposal = {
+      ...createRequestDecisionProposal(), kind: 'DIPLOMACY_DECISION', proposalId: 'peace',
+      requestPayload: { proposalId: 1, decision: 'ACCEPT', targetPlayerId: 7, requestedStatus: DiplomaticStatus.PEACE }
+    };
+    const request: BotProposal = {
+      ...createRequestDecisionProposal(), kind: 'REQUEST_CREATION', proposalId: 'support',
+      requestPayload: {
+        requestType: 'SUPPORT', supportType: 'RESOURCE_SUPPORT', targetPlayerId: 7,
+        targetCoordinates: snapshot.planets[0].coordinates, requestedResources: { metal: 10 }
+      }
+    };
+    const decision = createSupervisor().decide(snapshot, createDefaultBotMemoryV2(), [delivery, request, treaty]);
+    expect(decision.accepted.map(p => p.proposalId)).toEqual(['peace']);
+    expect(decision.rejected.map(p => p.reason)).toEqual(expect.arrayContaining([
+      'armament_target_not_allied', 'support_not_allowed_after_treaty'
+    ]));
+  });
+
+  it('reserves approved support before local spending', () => {
+    const approval = createRequestDecisionProposal();
+    approval.requestedResources = { metal: 90, crystal: 0, deuterium: 0 };
+    Object.assign(approval.requestPayload, {
+      decision: 'APPROVE', supportType: 'RESOURCE_SUPPORT', approvedResources: approval.requestedResources
+    });
+    const decision = createSupervisor().decide(
+      createSnapshot({ metal: 150, crystal: 100, deuterium: 100 }), createDefaultBotMemoryV2(),
+      [createBuildingProposal(), approval]
+    );
+    expect(decision.accepted.map(p => p.proposalId)).toEqual(['request']);
+    expect(decision.pending.map(p => p.proposalId)).toEqual(['new']);
+  });
+
+  it('expires a research retry if another subsystem already completed that level', () => {
+    const memory = createDefaultBotMemoryV2();
+    const supervisor = createSupervisor();
+    const research = createResearchProposal('fusion', 'RESEARCH', TechnologyType.FUSION_DRIVE);
+    research.debug.nextLevel = 3;
+    const first = createSnapshot({ metal: 0, crystal: 0, deuterium: 0 }, { researchLabLevel: 5, defaultTechLevel: 5 });
+    first.planets[0].tech.fusionDriveLevel = 2;
+    supervisor.decide(first, memory, [research]);
+    const second = createSnapshot({ metal: 1000, crystal: 1000, deuterium: 1000 }, {
+      turn: 2, researchLabLevel: 5, defaultTechLevel: 5
+    });
+    second.planets[0].tech.fusionDriveLevel = 3;
+    expect(supervisor.decide(second, memory, []).accepted).toHaveLength(0);
+    expect(memory.supervisor.pendingCommitments[0].cancelReason).toBe('research_level_completed');
+  });
+
   it('stores unaffordable queue proposals as pending commitments', () => {
     const memory = createDefaultBotMemoryV2();
     const supervisor = new BotSupervisorV2({

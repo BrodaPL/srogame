@@ -361,6 +361,14 @@ Notes:
 - IV-E. Diplomatic production signals can replenish probe stock through Critical. Reconnaissance uses probe bonus thresholds, checks outbound missions and distinguishes SCOUT from DIRECT. For one target, a strike takes precedence over a spy and a spy over a combat scout. Recent spy launches, scout launches and combat observations have cooldowns of 4, 8 and 5 turns respectively. Active outbound or orbiting bombardment and siege fleets exclude another bombardment or siege on the same planet.
 - IV-F/G. Repeat raid sizing uses the latest loot once, growing at 80% of preferred transporter capacity and shrinking below 55%. Escort capacity offsets cargo demand. Freighter selection prefers a dedicated hull fitting the load. Profile shares are soft production targets. Stock is recomputed from the snapshot without a new save schema.
 
+### Adaptive fleet planning
+
+The role weights in `fleet-composition.ts` receive a deterministic personal multiplier of 0.84–1.16 and a situational multiplier. Normalize the resulting weights to the existing budget. Cumulative rounding preserves the total. Production priority also uses the square root of the combined role multiplier and a stable 0.90–1.10 hull multiplier, so even missing classes can rank differently.
+
+Warfare records the personal and situational multipliers in `fleetTargets` and the input signals in `fleetPressures`. Home pressure saturates at four recent attacks in 20 turns. The siege signal compares reported values of fortifications and combat ships of factions at war, excluding stored bombs. The combat observation actually used determines its age. Its weight falls linearly to zero at 20 turns. The hangar signal compares projected combat hangar capacity and small craft size, including ships in production and in flight.
+
+Supervisor accounts for accepted changes of diplomatic status before allied deliveries and support creation. Resource support approvals reserve resources on the source planet before fleet and queue spending. A pending Research order expires once its requested level has been reached.
+
 ## Current V2 Runtime Flow
 
 Current flow for each bot turn:

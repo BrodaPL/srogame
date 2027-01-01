@@ -414,7 +414,7 @@ function isSupportMissionLegalForProvider(
   return isSupportRequestAllowedForStatus(supportType, status);
 }
 
-function isSupportRequestAllowedForStatus(
+export function isSupportRequestAllowedForStatus(
   supportType: SupportRequestType,
   status: DiplomaticStatusType
 ): boolean {

@@ -188,6 +188,7 @@ export type BotStrategicDiplomaticSharedHostileEventSnapshot = {
 export type BotStrategicDiplomaticKnownPlanetSnapshot = {
   coordinates: { x: number; y: number; z: number };
   intelDepth: number;
+  combatIntelAge: number;
   lastRelevantReportAge: number;
   anomaliesAndNoise: number;
   averageBuildingLevel: number;

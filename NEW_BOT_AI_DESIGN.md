@@ -23,6 +23,12 @@ Military turns scale the desired combat value with weighted income. Cargo turns 
 
 Use the Warfare trace for projected role values and targets. Evaluate these policies with paired map seeds, rotating profiles among start positions. Compare recovered resources, fuel, ship losses, completed batches, time in flight and colony progress alongside fleet composition. The stage IV audit in `BOT_AI_V2_FLEET_AUDIT_PL.md` describes the pre-change baseline.
 
+### Individual variation and adaptation
+
+The table gives starting shares. Bots with the same profile have stable preferences for combat roles and individual hulls derived from the galaxy name and player ID. The preferences survive loading the same game and do not consume random draws. Different games with the same galaxy name and player ID reuse those preferences.
+
+Recent attacks on owned planets favour escorts and line ships. Fresh wartime intelligence about fortified planets favours bombers, while mobile enemy strength favours heavy and line ships. Spare hangar capacity raises demand for small craft. Excess small craft raise demand for carriers. The revised targets share the original combat budget. These choices affect future production and leave existing ships in service.
+
 ## Current PvE decision policy
 
 The bot protects its first colony opportunity, improves lagging colony mines after energy and storage needs, and evaluates repeat raids by estimated resource value per round-trip fleet slot turn. A successful local farm allows a search for a second farm. The scout chooses unknown nearby planets by distance. Only a report revealing neutral ownership admits an external target to military planning. A distant opening must be affordable with an existing force. The profitability model uses estimated cargo composition and losses, so compare actual outcomes separately.

@@ -1,12 +1,15 @@
 ﻿import type { BotProfileId } from '../../../src/app/models/player.ts';
-import type { BotPlanetSnapshot } from './bot-v2-types.ts';
+import type { BotPlanetSnapshot, BotStrategicDiplomaticFactionSnapshot } from './bot-v2-types.ts';
+import type { DefenceType } from '../../../src/app/models/enums/defence-type.ts';
+import * as planetaryBombModule from '../../../src/app/models/defences/planetary-bomb.js';
 import type { ShipType } from '../../../src/app/models/enums/ship-type.ts';
 import * as shipTypeModule from '../../../src/app/models/enums/ship-type.js';
 import { resolveModule } from '../esm-module.js';
-import { SHIP_BLUEPRINTS } from '../game-commands/command-helpers.js';
+import { DEFENCE_BLUEPRINTS, SHIP_BLUEPRINTS } from '../game-commands/command-helpers.js';
 import { calculateWeightedResourceValue } from './supervisor/bot-supervisor-scoring.js';
 
 const { ShipType: Ship } = resolveModule(shipTypeModule) as typeof import('../../../src/app/models/enums/ship-type.js');
+const { isPlanetaryBombDefenceType } = resolveModule(planetaryBombModule) as typeof import('../../../src/app/models/defences/planetary-bomb.js');
 export type ShipCounts = Partial<Record<ShipType, number>>;
 type CombatRole = 'escort' | 'line' | 'heavy' | 'wing' | 'carrier' | 'bomber';
 type Doctrine = {
@@ -75,11 +78,68 @@ export function droneTarget(planet: BotPlanetSnapshot): number {
   return Math.max(0, Math.ceil(planet.power.industryPower * (0.05 + industryPenalty)));
 }
 
+type FleetContext = {
+  identity: string;
+  factions: BotStrategicDiplomaticFactionSnapshot[];
+};
+
+// Keep tastes stable across turns, save/load and changes in decision order.
+// The simulation's random stream must be independent of planning.
+function preference(identity: string, key: string): number {
+  let hash = 2166136261;
+  for (const char of identity + '/' + key) {
+    hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+  }
+  hash = Math.imul(hash ^ (hash >>> 16), 0x45d9f3b);
+  return (hash >>> 0) / 0x80000000 - 1;
+}
+
+function fleetPressures(planets: BotPlanetSnapshot[], projected: ShipCounts, context?: FleetContext) {
+  const attacks = planets.reduce((total, planet) => total + planet.defense.recentHostileAttackCountLast20Turns, 0);
+  let fortifications = 0;
+  let warships = 0;
+  for (const faction of context?.factions ?? []) {
+    if (faction.currentStatus !== 'WAR') continue;
+    for (const planet of faction.knownPlanets) {
+      const freshness = Math.max(0, 1 - planet.combatIntelAge / 20);
+      if (!freshness) continue;
+      for (const [type, count] of Object.entries(planet.knownShipCountsByType)) {
+        const ship = SHIP_BLUEPRINTS.get(type as ShipType);
+        if (ship && combatRole(type as ShipType)) {
+          warships += freshness * count * calculateWeightedResourceValue(ship.cost);
+        }
+      }
+      for (const [type, count] of Object.entries(planet.knownDefenceCountsByType)) {
+        const defence = DEFENCE_BLUEPRINTS.get(type as DefenceType);
+        if (defence && !isPlanetaryBombDefenceType(type as DefenceType)) {
+          fortifications += freshness * count * calculateWeightedResourceValue(defence.cost);
+        }
+      }
+    }
+  }
+
+  let hangar = 0;
+  let payload = 0;
+  for (const [type, count] of Object.entries(projected) as [ShipType, number][]) {
+    const ship = SHIP_BLUEPRINTS.get(type);
+    if (!ship || !combatRole(type)) continue;
+    if (ship.canJump) hangar += count * ship.hangarCapacity;
+    else payload += count * ship.size;
+  }
+  // Smooth small samples. Positive values favour siege craft and filling hangars.
+  return {
+    home: Math.min(1, attacks / 4),
+    siege: (fortifications - warships) / (fortifications + warships + 1500),
+    freeHangar: (hangar - payload) / (hangar + payload + 20)
+  };
+}
+
 export function buildFleetPlan(
   profile: BotProfileId | null,
   planets: BotPlanetSnapshot[],
   deployed: ShipCounts,
-  atWar: boolean
+  atWar: boolean,
+  context?: FleetContext
 ) {
   const doctrine = fleetDoctrines[profile ?? 'BALANCED'];
   const projected = { ...deployed };
@@ -98,8 +158,30 @@ export function buildFleetPlan(
   }
 
   const budget = Math.round(Math.max(3200 * planets.length, weightedIncome * doctrine.militaryTurns) * (atWar ? 1.25 : 1));
-  const roles = Object.fromEntries(Object.entries(doctrine.shares).map(([role, share]) =>
-    [role, { target: Math.round(budget * share / 100), current: 0 }])) as Record<CombatRole, { target: number; current: number }>;
+  const pressures = fleetPressures(planets, projected, context);
+  const { home, siege, freeHangar } = pressures;
+  const response: Record<CombatRole, number> = {
+    escort: 1 + 0.30 * home,
+    line: 1 + 0.20 * home - 0.12 * siege,
+    heavy: 1 - 0.25 * siege,
+    wing: 1 + 0.35 * freeHangar,
+    carrier: 1 - 0.35 * freeHangar,
+    bomber: 1 + 0.45 * siege - 0.15 * home
+  };
+  const weights = (Object.keys(doctrine.shares) as CombatRole[]).map(role => {
+    const personal = context ? 1 + 0.16 * preference(context.identity, role) : 1;
+    return { role, personal, weight: doctrine.shares[role] * personal * response[role] };
+  });
+  const total = weights.reduce((sum, entry) => sum + entry.weight, 0);
+  const roles = {} as Record<CombatRole, { target: number; current: number; personal: number; response: number }>;
+  let assigned = 0;
+  let cumulative = 0;
+  for (const { role, personal, weight } of weights) {
+    cumulative += weight;
+    const next = Math.round(budget * cumulative / total);
+    roles[role] = { target: next - assigned, current: 0, personal, response: response[role] };
+    assigned = next;
+  }
   for (const [type, count] of Object.entries(projected) as [ShipType, number][]) {
     const role = combatRole(type);
     const blueprint = SHIP_BLUEPRINTS.get(type);
@@ -109,7 +191,7 @@ export function buildFleetPlan(
   }
 
   return {
-    projected, roles, budget, probeStock: doctrine.probeStock,
+    projected, roles, budget, pressures, identity: context?.identity, probeStock: doctrine.probeStock,
     cargo: { current: cargoCapacity(projected), target: Math.ceil(Math.max(1800 * planets.length, rawIncome * doctrine.cargoTurns)) }
   };
 }
@@ -121,5 +203,9 @@ export function productionPriority(plan: FleetPlan | undefined, type: ShipType):
   const role = combatRole(type);
   const target = role ? plan.roles[role] : plan.cargo;
   const coverage = target.current / Math.max(1, target.target);
-  return coverage < 1 ? 1 + (1 - coverage) * 0.65 : Math.max(0.08, 1 / (1 + 4 * (coverage - 1)));
+  const need = coverage < 1 ? 1 + (1 - coverage) * 0.65 : Math.max(0.08, 1 / (1 + 4 * (coverage - 1)));
+  if (!role) return need;
+  // Even when two classes are both absent (zero coverage), their priorities can differ.
+  const hull = plan.identity ? 1 + 0.10 * preference(plan.identity, type) : 1;
+  return need * hull * Math.sqrt(plan.roles[role].personal * plan.roles[role].response);
 }

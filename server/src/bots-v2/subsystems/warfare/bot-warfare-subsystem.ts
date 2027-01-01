@@ -238,6 +238,7 @@ export class BotWarfareSubsystem implements BotSubsystem {
       debug: {
         blockedPlanetCount,
         fleetProfile: context.snapshot.profileId ?? 'BALANCED',
+        fleetPressures: JSON.stringify(context.snapshot.empire.fleetPlan?.pressures ?? {}),
         combatBudget: context.snapshot.empire.fleetPlan?.budget ?? null,
         fleetTargets: JSON.stringify(context.snapshot.empire.fleetPlan?.roles ?? {}),
         cargoTarget: context.snapshot.empire.fleetPlan?.cargo.target ?? null,
