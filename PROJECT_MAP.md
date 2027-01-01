@@ -830,7 +830,9 @@ Shared game UI and construction previews
 - `src/app/game/ui/top-menu/` and `src/styles.css` own the sticky navigation, turn controls and shared visual states. The right-side space is used by the star-system preview in Galactic View.
 - `src/app/game/ui/resources/` renders planet and empire summaries. Views provide amounts, capacities and production. `src/app/game/ui/resource-forecast.ts` estimates saving time and storage-limited gains. Imperium sums the gains after applying each planet's storage limit.
 - `src/app/shared/tooltip/info-preview.component.ts` provides a separate touch and keyboard control for reading hints next to commands. `tooltip.service.ts` handles transient mouse hints. Keep the preview outside the command button.
-- `src/app/game/buildings-view/` owns planet selection, construction availability, preview rows and queue interactions. The same preview rows feed the info button and the detail dialog. The compact planet summary comes from `src/app/game/ui/mini-planet-preview/`.
+- `src/app/game/ui/planet-picker.component.*` and `economy-layout.css` provide the shared colony selector and responsive layout for Buildings and Production. The parent owns selection and pending commands. Defence uses Production in forced defence mode. Compact summaries come from `src/app/game/ui/mini-planet-preview/`.
+- `src/app/game/ui/investment-preview.ts` builds the decision, localized summary and detailed cost rows for Buildings, Planet, Production and Research. The calling view supplies queue and ownership checks, local resource data and power. Research uses the main lab's stock and sums assigned lab power. The server validates commands.
+- `src/app/game/ui/planet-attention.ts` maps warning identifiers to tone and planet tab for Imperium and Planet. Idle research links open Research. Empire cards link to the selected planet's queues and keep extended details and abandonment confirmation under the disclosure.
 
 Add or change a game route:
 - `src/app/app.routes.ts`

@@ -10,7 +10,6 @@ import { I18nService } from '../../i18n/i18n.service';
 import { BuildingBlueprintsFactory } from '../../factories/building-blueprints.factory';
 import { TechnologyBlueprintsFactory } from '../../factories/technology-blueprints.factory';
 import { Building } from '../../models/buildings/building';
-import { BuildingRequirement } from '../../models/buildings/building-requirement';
 import { BuildingType } from '../../models/enums/building-type';
 import { TechnologyType } from '../../models/enums/technology-type';
 import type {
@@ -25,8 +24,6 @@ import type {
 } from '../../models/game-api-types';
 import { energyDeficitEfficiencyMultiplier } from '../../models/planets/energy-deficit';
 import { resolveFusionReactorOperation } from '../../models/planets/fusion-reactor-operation';
-import { ResourcesPack } from '../../models/resources-pack';
-import { TechRequirement } from '../../models/tech/tech-requirement';
 import { Technology } from '../../models/tech/technology';
 import { researchPowerMultiplier } from '../../models/tech/technology-effects';
 import { TopMenuComponent } from '../ui/top-menu/top-menu.component';
@@ -34,6 +31,8 @@ import { MiniPlanetPreviewComponent } from '../ui/mini-planet-preview/mini-plane
 import { TutorialService } from '../../tutorial/tutorial.service';
 import { toRawImagePath } from '../../encyclopedia-menu/encyclopedia-image-paths';
 import { PlanetObjectDialogComponent } from '../planet-view/planet-object-dialog.component';
+import { investmentPreview, type StockDisplays } from '../ui/investment-preview';
+import { InfoPreviewComponent } from '../../shared/tooltip/info-preview.component';
 import { TooltipDirective } from '../../shared/tooltip/tooltip.directive';
 import {
   smallResourceCostIconPath,
@@ -54,6 +53,7 @@ type ResearchLabVm = {
   id: string;
   planet: ClientPlanetDto;
   labLevel: number;
+  stock: StockDisplays;
   researchPower: number;
   label: string;
   isBusy: boolean;
@@ -97,6 +97,7 @@ type ResearchQueueRowVm = {
     FormsModule,
     PlanetObjectDialogComponent,
     TooltipDirective,
+    InfoPreviewComponent,
     I18nPipe,
   ],
   templateUrl: './researches-view.component.html',
@@ -189,18 +190,6 @@ export class ResearchesViewComponent implements OnInit {
     return resolveBlueprintText(this.i18n, technology.description);
   }
 
-  protected technologyResearchTimeForTargetLevel(technology: Technology): number {
-    const targetLevel = this.technologyTargetLevel(technology.type);
-    const index = targetLevel - 1;
-    const direct = technology.researchTime[index];
-    if (Number.isFinite(direct)) {
-      return direct;
-    }
-
-    const fallback = technology.researchTime[technology.researchTime.length - 1] ?? 0;
-    return Number.isFinite(fallback) ? fallback : 0;
-  }
-
   protected technologyCostRows(technology: Technology): ResearchCostRowVm[] {
     const targetLevel = this.technologyTargetLevel(technology.type);
     const cost = technology.getCostForLevel(targetLevel);
@@ -242,9 +231,9 @@ export class ResearchesViewComponent implements OnInit {
       const requiredLevel = Math.ceil(targetLevel * requirement.level);
       const currentLevel = firstLab ? this.buildingLevel(firstLab.planet, requirement.building) : 0;
       rows.push({
-        label: `${requirement.building}: ${currentLevel}/${requiredLevel}`,
+        label: `${requirement.building}: ${firstLab ? currentLevel : '—'}/${requiredLevel}`,
         isMet: firstLab ? currentLevel >= requiredLevel : false,
-        isPlaceholder: false,
+        isPlaceholder: !firstLab,
       });
     }
 
@@ -333,45 +322,51 @@ export class ResearchesViewComponent implements OnInit {
     this.sanitizeLabSelections();
   }
 
-  protected canStartResearch(technology: Technology): boolean {
-    if (this.researchStartInFlightByType.has(technology.type)) {
-      return false;
-    }
+  protected researchPreview(technology: Technology) {
+    const lab = this.firstAssignedLab(technology.type);
+    const queued = this.queuedResearchForTechnology(technology.type);
+    const level = this.technologyTargetLevel(technology.type);
+    const t = (key: string) => this.i18n.t('common.economy.' + key);
+    const blocked = this.researchStartInFlightByType.has(technology.type)
+      ? this.i18n.t('researches.actions.startingResearch')
+      : queued ? this.i18n.t('researches.actions.alreadyResearching')
+      : !lab ? this.freeResearchLabs.length ? t('selectLab') : t('noFreeLab')
+      : lab.isBusy || lab.planet.objects.currentResearchQueue || lab.planet.objects.researchHelperFor
+        ? t('labBusy') : null;
+    const power = this.selectionArray(technology.type).reduce((sum, id) =>
+      sum + (id ? this.allResearchLabsById.get(id)?.researchPower ?? 0 : 0), 0);
+    const remaining = this.baseResearchTime(technology.type, level)
+      - (queued ? this.queueEntryInvestedResearchPower(queued.queue) : 0);
+    const duration = !lab ? undefined : power > 0 ? Math.ceil(Math.max(0, remaining) / power) : null;
+    const result = investmentPreview(this.i18n, {
+      title: technology.type + ' · L' + level + (lab ? '\n' + lab.label : ''),
+      cost: technology.getCostForLevel(level),
+      stock: lab?.stock ?? null,
+      requirements: this.technologyRequirementRows(technology).filter(row => !row.isPlaceholder),
+      blocked,
+      paid: !!queued,
+      duration,
+    });
+    return { ...result, duration, power, text: result.text + '\n' + this.technologyDescription(technology) };
+  }
 
-    if (this.isTechnologyQueued(technology.type)) {
-      return false;
-    }
-
-    const firstLab = this.firstAssignedLab(technology.type);
-    if (!firstLab) {
-      return false;
-    }
-
-    if (firstLab.isBusy) {
-      return false;
-    }
-
-    if (firstLab.planet.objects.currentResearchQueue || firstLab.planet.objects.researchHelperFor) {
-      return false;
-    }
-
-    const targetLevel = this.technologyTargetLevel(technology.type);
-    const cost = technology.getCostForLevel(targetLevel);
-    if (!this.hasEnoughResources(firstLab.planet, cost)) {
-      return false;
-    }
-
-    if (
-      !this.hasBuildingRequirements(firstLab.planet, technology.buildingRequirements, targetLevel)
-    ) {
-      return false;
-    }
-
-    if (!this.hasTechRequirements(technology.techRequirements, targetLevel)) {
-      return false;
-    }
-
-    return true;
+  private labStock(planet: ClientPlanetDto): StockDisplays {
+    const energy = this.calculateEnergyState(planet);
+    const efficiency = energyDeficitEfficiencyMultiplier(energy.available, energy.used);
+    const parameters = planet.info.planetaryParameters;
+    const adaptive = 1 + this.currentTechnologyLevel(TechnologyType.ADAPTIVE_TECHNOLOGY) / 100;
+    const output = (type: BuildingType) => this.buildingProductionValue(planet, type, this.buildingLevel(planet, type));
+    const income = (type: BuildingType, modifier: number) =>
+      Math.floor(Math.floor(output(type) * adaptive * modifier) * efficiency);
+    const stock = planet.objects.resources;
+    return {
+      metal: { current: stock.metal, capacity: output(BuildingType.METAL_STORAGE),
+        productionPerTurn: income(BuildingType.METAL_MINE, parameters.metalModifier) },
+      crystal: { current: stock.crystal, capacity: output(BuildingType.CRYSTAL_STORAGE),
+        productionPerTurn: income(BuildingType.CRYSTAL_MINE, parameters.crystalModifier) },
+      deuterium: { current: stock.deuterium, capacity: output(BuildingType.DEUTERIUM_TANK),
+        productionPerTurn: Math.floor(this.resolveFusionReactorOperationForPlanet(planet).netDeuteriumIncome) },
+    };
   }
 
   protected researchButtonLabel(technology: Technology): string {
@@ -401,22 +396,8 @@ export class ResearchesViewComponent implements OnInit {
     return this.i18n.t('researches.actions.startResearch');
   }
 
-  protected researchButtonTitle(technology: Technology): string {
-    if (this.researchStartInFlightByType.has(technology.type)) {
-      return this.i18n.t('researches.actions.startingResearch');
-    }
-
-    if (this.isTechnologyQueued(technology.type)) {
-      return this.i18n.t('researches.actions.alreadyResearching');
-    }
-
-    return this.canStartResearch(technology)
-      ? this.i18n.t('researches.actions.startResearchAndQueue')
-      : this.i18n.t('researches.actions.selectLabToUnlock');
-  }
-
   protected onStartResearch(technology: Technology): void {
-    if (!this.canStartResearch(technology)) {
+    if (!this.researchPreview(technology).enabled) {
       return;
     }
 
@@ -724,6 +705,7 @@ export class ResearchesViewComponent implements OnInit {
       id,
       planet,
       labLevel,
+      stock: this.labStock(planet),
       researchPower,
       label: this.i18n.t('researches.labs.optionLabel', {
         name: planet.basicInfo.name,
@@ -1253,46 +1235,6 @@ export class ResearchesViewComponent implements OnInit {
     return map;
   }
 
-  private hasEnoughResources(planet: ClientPlanetDto, required: ResourcesPack): boolean {
-    const resources = planet.objects.resources;
-    return (
-      resources.metal >= required.metal &&
-      resources.crystal >= required.crystal &&
-      resources.deuterium >= required.deuterium
-    );
-  }
-
-  private hasBuildingRequirements(
-    planet: ClientPlanetDto,
-    requirements: BuildingRequirement[],
-    targetTechnologyLevel: number,
-  ): boolean {
-    for (const requirement of requirements) {
-      const requiredLevel = Math.ceil(targetTechnologyLevel * requirement.level);
-      const currentLevel = this.buildingLevel(planet, requirement.building);
-      if (currentLevel < requiredLevel) {
-        return false;
-      }
-    }
-
-    return true;
-  }
-
-  private hasTechRequirements(
-    requirements: TechRequirement[],
-    targetTechnologyLevel: number,
-  ): boolean {
-    for (const requirement of requirements) {
-      const requiredLevel = Math.ceil(targetTechnologyLevel * requirement.level);
-      const currentLevel = this.currentTechnologyLevel(requirement.tech);
-      if (currentLevel < requiredLevel) {
-        return false;
-      }
-    }
-
-    return true;
-  }
-
   private calculateEnergyState(planet: ClientPlanetDto): EnergyState {
     const solarProduction = this.buildingProductionValue(
       planet,
@@ -1359,7 +1301,7 @@ export class ResearchesViewComponent implements OnInit {
       return 0;
     }
 
-    const raw = blueprint.production1[level - 1];
+    const raw = blueprint.production1[level - 1] * this.structuralUtilizationForPlanet(planet, buildingType);
     if (!Number.isFinite(raw)) {
       return 0;
     }
@@ -1526,7 +1468,8 @@ export class ResearchesViewComponent implements OnInit {
       return 1;
     }
 
-    return Math.min(1, Math.max(0, entry.currentStructuralPoints / entry.maxStructuralPoints));
+    const minimum = 0.02 + this.buildingLevel(planet, BuildingType.BUNKER_NETWORK) * 0.01;
+    return Math.min(1, Math.max(minimum, entry.currentStructuralPoints / entry.maxStructuralPoints));
   }
 
   private findStructuralPointsEntry(
@@ -1575,6 +1518,7 @@ export class ResearchesViewComponent implements OnInit {
     const firstLab = this.firstAssignedLab(technology.type);
     const queuedResearch = this.queuedResearchForTechnology(technology.type);
     const selectedHelpers = this.selectedHelperCoordinates(technology.type);
+    const preview = this.researchPreview(technology);
 
     const summaryRows: PlanetObjectDetailRow[] = [
       {
@@ -1584,10 +1528,6 @@ export class ResearchesViewComponent implements OnInit {
       {
         label: this.i18n.t('researches.details.targetLevel'),
         value: `L${targetLevel}`,
-      },
-      {
-        label: this.i18n.t('researches.details.researchTime'),
-        value: String(this.technologyResearchTimeForTargetLevel(technology)),
       },
     ];
 
@@ -1625,15 +1565,16 @@ export class ResearchesViewComponent implements OnInit {
     } else {
       assignmentRows.push({
         label: this.i18n.t('researches.details.queueStatus'),
-        value: this.canStartResearch(technology)
+        value: preview.enabled
           ? this.i18n.t('researches.details.readyToStart')
           : this.i18n.t('researches.details.notReady'),
-        tone: this.canStartResearch(technology) ? 'good' : 'warn',
+        tone: preview.enabled ? 'good' : 'warn',
       });
     }
 
     const sections: PlanetObjectDetailSection[] = [
       this.createDetailSection(this.i18n.t('researches.details.summary'), summaryRows),
+      this.createDetailSection(this.i18n.t('common.economy.researchPreview'), preview.rows),
       this.createDetailSection(this.i18n.t('researches.sections.labAssignment'), assignmentRows),
       this.createDetailSection(
         this.i18n.t('researches.list.nextLevelCost', { level: targetLevel }),

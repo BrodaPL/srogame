@@ -236,7 +236,7 @@ export const TUTORIAL_CONTENT: Partial<Record<TutorialViewKey, TutorialEntry>> =
       {
         heading: 'Owned Planets Rail',
         bodyHtml: `
-          <p>The rail on the right changes the active construction planet.</p>
+          <p>Choose a construction planet on the right or above the queue on narrower screens.</p>
           <p>Use it to compare colonies quickly and queue infrastructure without bouncing back and forth through separate planet pages.</p>
         `,
         characterImages: [builderImageA, builderImageB],
@@ -312,7 +312,7 @@ export const TUTORIAL_CONTENT: Partial<Record<TutorialViewKey, TutorialEntry>> =
       {
         heading: 'A Single Production Row',
         bodyHtml: `
-          <p>Each row combines amount input, single and total costs, unmet requirements, and the build action.</p>
+          <p>Enter a quantity to see the total cost. The info button shows requirements, resource shortfalls and batch production time.</p>
           <p>In ship mode this means mobile fleet production, while defence mode uses the same compact pattern for turrets, shields, and planetary bombs.</p>
         `,
         characterImages: [engineerImageA, engineerImageB],
@@ -324,7 +324,7 @@ export const TUTORIAL_CONTENT: Partial<Record<TutorialViewKey, TutorialEntry>> =
       {
         heading: 'Owned Planets Rail',
         bodyHtml: `
-          <p>The rail on the right changes the active production planet.</p>
+          <p>Choose a production planet on the right or above the queue on narrower screens.</p>
           <p>Use it to compare colonies quickly and queue ships across your empire without jumping in and out of separate planet screens.</p>
         `,
         characterImages: [engineerImageA, engineerImageB],
@@ -556,8 +556,8 @@ export const TUTORIAL_CONTENT: Partial<Record<TutorialViewKey, TutorialEntry>> =
       {
         heading: 'Needs Attention',
         bodyHtml: `
-          <p>The attention panel groups planets by problem type, such as energy shortage, empty queues, or reduced production power.</p>
-          <p>Each entry acts like a prioritized to-do list, and the planet links let you jump straight to the affected colony.</p>
+          <p>Each colony has one row. Red warnings mark urgent issues such as an energy shortage. Blue links show idle queues and labs.</p>
+          <p>Select a warning to open the relevant view, or use the info button for an explanation.</p>
         `,
         characterImages: commanderImages,
         characterSide: 'right',
@@ -580,8 +580,8 @@ export const TUTORIAL_CONTENT: Partial<Record<TutorialViewKey, TutorialEntry>> =
       {
         heading: 'A Single Planet Card',
         bodyHtml: `
-          <p>Each planet card condenses one colony into practical numbers: resource income, energy, power, repair capability, local warnings, and queue summaries.</p>
-          <p>This is where you compare colonies quickly and decide which one needs your next action.</p>
+          <p>Each card shows local production, the energy balance and active queues. Select the coordinates to open the planet or the queue summary to manage orders.</p>
+          <p>Expand planet details to see repair capacity, power and other actions.</p>
         `,
         characterImages: commanderImages,
         characterSide: 'right',
@@ -658,8 +658,8 @@ export const TUTORIAL_CONTENT: Partial<Record<TutorialViewKey, TutorialEntry>> =
       {
         heading: 'A Single Technology Card',
         bodyHtml: `
-          <p>A technology card combines current level, energy requirement, research time, lab assignment, requirements, cost, and the start action.</p>
-          <p>This is the full decision point for choosing the next technology and proving that your empire can actually research it now.</p>
+          <p>Choose the main lab to see local costs, requirements and estimated duration. Assign helper labs to see how they change the estimate.</p>
+          <p>Use the info button to check what is missing or what will remain after payment.</p>
         `,
         characterImages: [scientistImageA, scientistImageB],
         characterSide: 'right',
@@ -787,7 +787,7 @@ export const TUTORIAL_CONTENT: Partial<Record<TutorialViewKey, TutorialEntry>> =
         heading: 'Overview, Parameters, And Warnings',
         bodyHtml: `
           <p>This overview block combines the planet portrait with practical status panels.</p>
-          <p><strong>Planet Parameters</strong> show local production modifiers, while <strong>Needs Attention</strong> warns about issues like bad energy balance, empty queues, or idle research capacity.</p>
+          <p>Expand <strong>Planet Parameters</strong> to see all modifiers. Select a warning under <strong>Needs Attention</strong> to jump to the relevant tab or the research screen.</p>
         `,
         characterImages: secretaryImages,
         characterSide: 'right',

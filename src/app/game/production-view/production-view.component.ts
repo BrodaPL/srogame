@@ -11,7 +11,6 @@ import { BuildingBlueprintsFactory } from '../../factories/building-blueprints.f
 import { DefenceBlueprintsFactory } from '../../factories/defence-blueprints.factory';
 import { ShipBlueprintsFactory } from '../../factories/ship-blueprints.factory';
 import { Building } from '../../models/buildings/building';
-import { BuildingRequirement } from '../../models/buildings/building-requirement';
 import { BuildingType } from '../../models/enums/building-type';
 import { DefenceType } from '../../models/enums/defence-type';
 import { HullClass } from '../../models/enums/hull-class';
@@ -43,7 +42,6 @@ import {
   type FusionReactorOperation,
 } from '../../models/planets/fusion-reactor-operation';
 import { ResourcesPack } from '../../models/resources-pack';
-import { TechRequirement } from '../../models/tech/tech-requirement';
 import {
   industryPowerMultiplier,
   researchPowerMultiplier,
@@ -53,7 +51,7 @@ import {
   routeRepairDroneProduction,
 } from '../../models/turns/repair-drone-production';
 import { TutorialService } from '../../tutorial/tutorial.service';
-import { MiniPlanetPreviewComponent } from '../ui/mini-planet-preview/mini-planet-preview.component';
+import { PlanetPickerComponent } from '../ui/planet-picker.component';
 import {
   PlanetPowersDisplay,
   ResourceDisplay,
@@ -63,6 +61,8 @@ import {
 import { TopMenuComponent } from '../ui/top-menu/top-menu.component';
 import { toRawImagePath } from '../../encyclopedia-menu/encyclopedia-image-paths';
 import { PlanetObjectDialogComponent } from '../planet-view/planet-object-dialog.component';
+import { shipyardPreview } from '../ui/investment-preview';
+import { InfoPreviewComponent } from '../../shared/tooltip/info-preview.component';
 import { TooltipDirective } from '../../shared/tooltip/tooltip.directive';
 import type {
   PlanetObjectDetailDialogData,
@@ -98,17 +98,18 @@ type ShipyardQueueRowVm = {
   imports: [
     TopMenuComponent,
     ResourcesComponent,
-    MiniPlanetPreviewComponent,
+    PlanetPickerComponent,
     FormsModule,
     CdkDropList,
     CdkDrag,
     CdkDragHandle,
     PlanetObjectDialogComponent,
     TooltipDirective,
+    InfoPreviewComponent,
     I18nPipe,
   ],
   templateUrl: './production-view.component.html',
-  styleUrl: './production-view.component.css',
+  styleUrls: ['../ui/economy-layout.css', './production-view.component.css'],
 })
 export class ProductionViewComponent implements OnInit {
   private readonly i18n = inject(I18nService);
@@ -204,10 +205,6 @@ export class ProductionViewComponent implements OnInit {
     );
   }
 
-  protected trackPlanet(_index: number, planet: ClientPlanetDto): string {
-    return this.planetId(planet);
-  }
-
   protected trackShipyardQueueRow(_index: number, row: ShipyardQueueRowVm): string {
     return `${row.queueIndex}:${row.itemKind}:${row.shipType ?? row.defenceType}:${row.amountTotal}`;
   }
@@ -253,6 +250,7 @@ export class ProductionViewComponent implements OnInit {
   }
 
   protected selectPlanet(planet: ClientPlanetDto): void {
+    if (this.isShipyardQueueInteractionDisabled()) return;
     const nextPlanetId = this.planetId(planet);
     if (nextPlanetId !== this.selectedPlanetId) {
       this.shipAmountInputs.clear();
@@ -261,10 +259,6 @@ export class ProductionViewComponent implements OnInit {
 
     this.selectedPlanetId = nextPlanetId;
     this.rebuildSelectedPlanetState();
-  }
-
-  protected isSelectedPlanet(planet: ClientPlanetDto): boolean {
-    return this.planetId(planet) === this.selectedPlanetId;
   }
 
   protected shipAmountInput(shipType: ShipType): string {
@@ -377,6 +371,10 @@ export class ProductionViewComponent implements OnInit {
     ];
   }
 
+  protected costName(label: string): string {
+    return this.i18n.t('common.resources.' + (label === 'M' ? 'metal' : label === 'C' ? 'crystal' : 'deuterium'));
+  }
+
   protected resourceCostIconPath(label: string): string {
     switch (label) {
       case 'M':
@@ -451,64 +449,6 @@ export class ProductionViewComponent implements OnInit {
     ];
   }
 
-  protected unmetRequirementRows(ship: Ship): ShipRequirementRowVm[] {
-    return this.shipRequirementRows(ship).filter((row) => !row.isMet);
-  }
-
-  protected unmetDefenceRequirementRows(defence: Defence): ShipRequirementRowVm[] {
-    return this.defenceRequirementRows(defence).filter((row) => !row.isMet);
-  }
-
-  protected unmetDefenceRequirementsLabel(defence: Defence): string | null {
-    const unmetRows = this.unmetDefenceRequirementRows(defence);
-    if (unmetRows.length === 0) {
-      return null;
-    }
-
-    return this.i18n.t('production.requirements.unmet', {
-      unmet: unmetRows.length,
-      total: this.defenceRequirementRows(defence).length,
-    });
-  }
-
-  protected unmetDefenceRequirementsTooltip(defence: Defence): string | null {
-    const unmetRows = this.unmetDefenceRequirementRows(defence);
-    if (unmetRows.length === 0) {
-      return null;
-    }
-
-    return unmetRows.map((row) => row.label).join('\n');
-  }
-
-  protected unmetRequirementsLabel(ship: Ship): string | null {
-    const unmetRows = this.unmetRequirementRows(ship);
-    if (unmetRows.length === 0) {
-      return null;
-    }
-
-    return this.i18n.t('production.requirements.unmet', {
-      unmet: unmetRows.length,
-      total: this.shipRequirementRows(ship).length,
-    });
-  }
-
-  protected unmetRequirementsTooltip(ship: Ship): string | null {
-    const unmetRows = this.unmetRequirementRows(ship);
-    if (unmetRows.length === 0) {
-      return null;
-    }
-
-    return unmetRows.map((row) => row.label).join('\n');
-  }
-
-  protected shipHasUnmetRequirements(ship: Ship): boolean {
-    return this.unmetRequirementRows(ship).length > 0;
-  }
-
-  protected defenceHasUnmetRequirements(defence: Defence): boolean {
-    return this.unmetDefenceRequirementRows(defence).length > 0;
-  }
-
   protected shipHasZeroOwnedCount(ship: Ship): boolean {
     return this.currentShipAmount(ship.type) <= 0;
   }
@@ -521,46 +461,6 @@ export class ProductionViewComponent implements OnInit {
     return this.isHeadShipQueueType(ship.type)
       ? this.i18n.t('production.actions.orderMore')
       : this.i18n.t('production.actions.build');
-  }
-
-  protected shipBuildTitle(ship: Ship): string {
-    if (this.buildingLevel(BuildingType.SHIPYARD) <= 0) {
-      return this.i18n.t('production.actions.buildShipyardFirst');
-    }
-    if (this.isShipQueueFull()) {
-      return this.i18n.t('production.actions.queueFull');
-    }
-    if (this.shipStartInFlightByType.has(ship.type)) {
-      return this.i18n.t('production.actions.addingToQueue');
-    }
-    if (!this.canBuildShip(ship)) {
-      return this.i18n.t('production.actions.requirementsOrResources');
-    }
-
-    return this.i18n.t('production.actions.addShipToQueue');
-  }
-
-  protected canBuildShip(ship: Ship): boolean {
-    const planet = this.selectedPlanet();
-    if (!planet || planet.info.ownerId === null || this.buildingLevel(BuildingType.SHIPYARD) <= 0) {
-      return false;
-    }
-    if (this.shipStartInFlightByType.has(ship.type) || this.isShipQueueFull()) {
-      return false;
-    }
-
-    const amount = this.shipAmount(ship.type);
-    if (amount === null || !this.hasEnoughResources(this.multiplyCost(ship.cost, amount))) {
-      return false;
-    }
-    if (
-      !this.hasBuildingRequirements(ship.buildingRequirements, 1) ||
-      !this.hasTechRequirements(ship.techRequirements, 1)
-    ) {
-      return false;
-    }
-
-    return true;
   }
 
   protected defenceRequirementRows(defence: Defence): ShipRequirementRowVm[] {
@@ -587,35 +487,32 @@ export class ProductionViewComponent implements OnInit {
     return rows;
   }
 
-  protected canBuildDefence(defence: Defence): boolean {
-    const planet = this.selectedPlanet();
-    if (!planet || planet.info.ownerId === null || this.buildingLevel(BuildingType.SHIPYARD) <= 0) {
-      return false;
-    }
-    if (this.defenceStartInFlightByType.has(defence.type) || this.isShipQueueFull()) {
-      return false;
-    }
+  protected shipPreview(ship: Ship) {
+    return this.orderPreview(ship, this.shipAmount(ship.type), this.shipRequirementRows(ship), false);
+  }
 
+  protected defencePreview(defence: Defence) {
     const amount = this.defenceAmount(defence.type);
-    if (amount === null || !this.hasEnoughResources(this.multiplyCost(defence.cost, amount))) {
-      return false;
-    }
-    if (
-      !this.hasBuildingRequirements(defence.buildingRequirements, 1) ||
-      !this.hasTechRequirements(defence.techRequirements, 1)
-    ) {
-      return false;
-    }
+    return this.orderPreview(defence, amount, this.defenceRequirementRows(defence),
+      amount !== null && this.wouldExceedBombDepotCapacity(defence.type, amount));
+  }
 
-    if (this.wouldExceedBombDepotCapacity(defence.type, amount)) {
-      return false;
-    }
+  private projectedShipyardPower = 0;
 
-    return true;
+  private orderPreview(item: Ship | Defence, amount: number | null,
+    requirements: Array<{ label: string; isMet: boolean }>, exceedsDepot: boolean) {
+    const planet = this.selectedPlanet();
+    return shipyardPreview(this.i18n, {
+      type: item.type, amount, unitCost: item.cost, requirements, exceedsDepot, power: this.projectedShipyardPower,
+      stock: { metal: this.metalDisplay, crystal: this.crystalDisplay, deuterium: this.deuteriumDisplay },
+      busy: this.isShipyardQueueInteractionDisabled(),
+      hasShipyard: !!planet && planet.info.ownerId !== null && this.buildingLevel(BuildingType.SHIPYARD) > 0,
+      full: this.isShipQueueFull(),
+    });
   }
 
   protected onBuildShip(ship: Ship): void {
-    if (!this.canBuildShip(ship)) {
+    if (!this.shipPreview(ship).enabled) {
       return;
     }
 
@@ -650,12 +547,7 @@ export class ProductionViewComponent implements OnInit {
       )
       .subscribe({
         next: (updatedPlanet) => {
-          this.ownedPlanets = this.ownedPlanets.map((entry) =>
-            this.planetId(entry) === this.planetId(updatedPlanet) ? updatedPlanet : entry,
-          );
-          this.selectedPlanetId = this.planetId(updatedPlanet);
-          this.rebuildSelectedPlanetState();
-          this.cdr.markForCheck();
+          this.applyUpdatedPlanet(updatedPlanet);
         },
         error: (error: { error?: { error?: string } }) => {
           this.shipStartErrorByType.set(
@@ -677,29 +569,8 @@ export class ProductionViewComponent implements OnInit {
       : this.i18n.t('production.actions.build');
   }
 
-  protected defenceBuildTitle(defence: Defence): string {
-    if (this.buildingLevel(BuildingType.SHIPYARD) <= 0) {
-      return this.i18n.t('production.actions.buildShipyardFirst');
-    }
-    if (this.isShipQueueFull()) {
-      return this.i18n.t('production.actions.queueFull');
-    }
-    if (this.defenceStartInFlightByType.has(defence.type)) {
-      return this.i18n.t('production.actions.addingToQueue');
-    }
-    const amount = this.defenceAmount(defence.type);
-    if (amount !== null && this.wouldExceedBombDepotCapacity(defence.type, amount)) {
-      return this.i18n.t('production.actions.bombDepotCapacityReached');
-    }
-    if (!this.canBuildDefence(defence)) {
-      return this.i18n.t('production.actions.requirementsOrResources');
-    }
-
-    return this.i18n.t('production.actions.addDefenceToQueue');
-  }
-
   protected onBuildDefence(defence: Defence): void {
-    if (!this.canBuildDefence(defence)) {
+    if (!this.defencePreview(defence).enabled) {
       return;
     }
 
@@ -734,12 +605,7 @@ export class ProductionViewComponent implements OnInit {
       )
       .subscribe({
         next: (updatedPlanet) => {
-          this.ownedPlanets = this.ownedPlanets.map((entry) =>
-            this.planetId(entry) === this.planetId(updatedPlanet) ? updatedPlanet : entry,
-          );
-          this.selectedPlanetId = this.planetId(updatedPlanet);
-          this.rebuildSelectedPlanetState();
-          this.cdr.markForCheck();
+          this.applyUpdatedPlanet(updatedPlanet);
         },
         error: (error: { error?: { error?: string } }) => {
           this.defenceStartErrorByType.set(
@@ -812,7 +678,7 @@ export class ProductionViewComponent implements OnInit {
       return null;
     }
 
-    return `Bomb depot storage ${current}/${capacity}${queued > 0 ? ` (+${queued} queued)` : ''}`;
+    return this.i18n.t('common.economy.depot', { current, capacity, queued });
   }
 
   private createShipDetailDialogData(ship: Ship): PlanetObjectDetailDialogData {
@@ -1235,11 +1101,11 @@ export class ProductionViewComponent implements OnInit {
   }
 
   protected isShipyardQueueInteractionDisabled(): boolean {
-    return this.shipyardQueueMutationInFlight;
+    return this.shipyardQueueMutationInFlight || this.shipStartInFlightByType.size > 0 || this.defenceStartInFlightByType.size > 0;
   }
 
   protected onShipyardQueueDrop(event: CdkDragDrop<ShipyardQueueRowVm[]>): void {
-    if (event.previousIndex === event.currentIndex || this.shipyardQueueMutationInFlight) {
+    if (event.previousIndex === event.currentIndex || this.isShipyardQueueInteractionDisabled()) {
       return;
     }
 
@@ -1288,7 +1154,7 @@ export class ProductionViewComponent implements OnInit {
   }
 
   protected onCancelShipyardQueue(row: ShipyardQueueRowVm): void {
-    if (this.shipyardQueueMutationInFlight) {
+    if (this.isShipyardQueueInteractionDisabled()) {
       return;
     }
 
@@ -1462,6 +1328,9 @@ export class ProductionViewComponent implements OnInit {
 
     this.energyDisplay = { used: energy.used, available: energy.available };
     this.energyTooltip = this.energyPenaltyTooltip(energy.available, energy.used);
+    // Idle drones join the shipyard only if the construction queue has no work.
+    this.projectedShipyardPower = this.currentBaseShipyardPower() +
+      (planet.objects.buildingQueue.length === 0 ? this.currentDroneProductionRouting().basePower : 0);
     this.powersDisplay = {
       industryPower: this.currentIndustryPower(),
       droneIndustryPower: this.currentDroneIndustryPower(),
@@ -1755,35 +1624,6 @@ export class ProductionViewComponent implements OnInit {
     return rows;
   }
 
-  private hasBuildingRequirements(
-    requirements: BuildingRequirement[],
-    levelWeAreUpgradingTo: number,
-  ): boolean {
-    for (const requirement of requirements) {
-      if (
-        this.buildingLevel(requirement.building) <
-        Math.ceil(levelWeAreUpgradingTo * requirement.level)
-      ) {
-        return false;
-      }
-    }
-
-    return true;
-  }
-
-  private hasTechRequirements(
-    requirements: TechRequirement[],
-    levelWeAreUpgradingTo: number,
-  ): boolean {
-    for (const requirement of requirements) {
-      if (this.techLevel(requirement.tech) < Math.ceil(levelWeAreUpgradingTo * requirement.level)) {
-        return false;
-      }
-    }
-
-    return true;
-  }
-
   private techLevel(techType: TechnologyType): number {
     return this.techLevelsByType.get(techType) ?? 0;
   }
@@ -1817,16 +1657,6 @@ export class ProductionViewComponent implements OnInit {
       baseCost.metal * amount,
       baseCost.crystal * amount,
       baseCost.deuterium * amount,
-    );
-  }
-
-  private hasEnoughResources(cost: ResourcesPack): boolean {
-    const resources = this.selectedPlanet()?.objects.resources;
-    return (
-      !!resources &&
-      resources.metal >= cost.metal &&
-      resources.crystal >= cost.crystal &&
-      resources.deuterium >= cost.deuterium
     );
   }
 

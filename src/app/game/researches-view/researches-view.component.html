@@ -27,8 +27,12 @@
             track planet.coordinates.x + ':' + planet.coordinates.y + ':' + planet.coordinates.z
           ) {
             <div class="researches-view__lab-item">
-              <app-mini-planet-preview [planet]="planet"></app-mini-planet-preview>
+              <app-mini-planet-preview [planet]="planet" [compact]="true" />
               <p class="researches-view__lab-caption">{{ researchLabSummaryLabel(planet) }}</p>
+              <details>
+                <summary>{{ 'common.economy.planetActions' | t }}</summary>
+                <app-mini-planet-preview [planet]="planet" />
+              </details>
             </div>
           }
         </div>
@@ -48,12 +52,7 @@
               <table class="planet-queue-table">
                 <thead>
                   <tr>
-                    <th>{{ 'researches.queue.position' | t }}</th>
-                    <th>{{ 'researches.queue.planet' | t }}</th>
                     <th>{{ 'researches.queue.technology' | t }}</th>
-                    <th>{{ 'researches.queue.level' | t }}</th>
-                    <th>{{ 'researches.queue.helpers' | t }}</th>
-                    <th>{{ 'researches.queue.status' | t }}</th>
                     <th>{{ 'researches.queue.investedBase' | t }}</th>
                     <th>{{ 'researches.queue.eta' | t }}</th>
                     <th>{{ 'researches.queue.labAssignment' | t }}</th>
@@ -62,23 +61,22 @@
                 <tbody>
                   @for (queuedResearch of researchQueueRows(); track queuedResearch.mainPlanetId) {
                     <tr>
-                      <td>{{ queuedResearch.position }}</td>
-                      <td>{{ queuedResearch.planetLabel }}</td>
-                      <td>{{ queuedResearch.technologyType }}</td>
-                      <td>L{{ queuedResearch.fromLevel }} -> L{{ queuedResearch.toLevel }}</td>
-                      <td>{{ queuedResearch.helperLabsCount }}</td>
-                      <td>{{ queuedResearch.status }}</td>
                       <td>
-                        {{ queuedResearch.investedResearchPower }} /
-                        {{ queuedResearch.baseTotalResearchTime }}
+                        <strong>{{ queuedResearch.technologyType }}</strong> ·
+                        <span>L{{ queuedResearch.fromLevel }} → L{{ queuedResearch.toLevel }}</span>
+                        <div class="queued-source">{{ queuedResearch.planetLabel }}</div>
+                        <div class="queued-source">{{ 'researches.queue.helpers' | t }} · {{ queuedResearch.helperLabsCount }}</div>
                       </td>
-                      <td>{{ queuedResearch.estimatedTurnsForCompletion ?? '--' }}</td>
+                      <td>
+                        {{ queuedResearch.investedResearchPower }} / {{ queuedResearch.baseTotalResearchTime }}
+                        <progress class="queue-progress" aria-hidden="true"
+                          [value]="queuedResearch.investedResearchPower" [max]="queuedResearch.baseTotalResearchTime"></progress>
+                      </td>
+                      <td>{{ queuedResearch.estimatedTurnsForCompletion ?? '—' }}</td>
                       <td>
                         <div class="research-tech-card__labs">
                           <div class="research-tech-card__lab-row">
-                            <span class="research-tech-card__lab-label">{{
-                              'researches.queue.mainLab' | t
-                            }}</span>
+                            <span class="research-tech-card__lab-label">{{ 'researches.queue.mainLab' | t }}</span>
                             <span>{{ queuedResearch.mainLabLabel }}</span>
                           </div>
                           @for (slotIndex of helperSlotIndexes; track slotIndex) {
@@ -88,6 +86,7 @@
                               }}</span>
                               <select
                                 class="research-tech-card__lab-select"
+                                [attr.aria-label]="('researches.queue.helper' | t) + ' ' + queuedResearch.technologyType"
                                 [disabled]="
                                   isQueuedHelperDropdownDisabled(
                                     queuedResearch.mainPlanetId,
@@ -120,6 +119,7 @@
                               </select>
                             </div>
                           }
+                          @if (helperSlotIndexes.length > 0) {
                           <button
                             type="button"
                             class="research-tech-card__action"
@@ -131,6 +131,7 @@
                           >
                             {{ applyQueuedHelperButtonLabel(queuedResearch) }}
                           </button>
+                          }
                         </div>
                       </td>
                     </tr>
@@ -155,6 +156,7 @@
       <h3 class="planet-view__section-title">{{ 'researches.sections.technologies' | t }}</h3>
       <div class="research-tech-list" data-tutorial-id="researches-tech-list">
         @for (technology of technologies; track technology.type; let isFirst = $first) {
+          @let preview = researchPreview(technology);
           <article
             class="research-tech-card"
             [attr.data-tutorial-id]="isFirst ? 'researches-primary-tech-card' : null"
@@ -172,10 +174,11 @@
                   [alt]="'researches.list.imageAlt' | t: { name: technology.type }"
                 />
               </button>
-              <h4 class="research-tech-card__title">{{ technology.type }}</h4>
+
             </div>
 
             <div class="research-tech-card__main">
+              <h4 class="research-tech-card__title">{{ technology.type }}</h4>
               @if (currentTechnologyLevel(technology.type) > 0) {
                 <p class="research-tech-card__meta">
                   {{
@@ -185,12 +188,10 @@
               } @else {
                 <p class="research-tech-card__meta">{{ 'researches.list.notResearchedYet' | t }}</p>
               }
-              <p class="research-tech-card__meta">
-                {{
-                  'researches.list.researchTime'
-                    | t: { time: technologyResearchTimeForTargetLevel(technology) }
-                }}
-              </p>
+              @if (preview.duration !== undefined) {
+                <p class="research-tech-card__eta">{{ 'researches.queue.eta' | t }} · {{ preview.duration ?? '—' }}</p>
+              }
+              <p class="research-tech-card__description-text">{{ technologyDescription(technology) }}</p>
             </div>
 
             <div class="research-tech-card__requirements">
@@ -203,7 +204,7 @@
                   [class.planet-building-card__line--met]="
                     requirement.isMet && !requirement.isPlaceholder
                   "
-                  [class.planet-building-card__line--not-met]="!requirement.isMet"
+                  [class.planet-building-card__line--not-met]="!requirement.isMet && !requirement.isPlaceholder"
                   [class.planet-building-card__line--placeholder]="requirement.isPlaceholder"
                 >
                   {{ requirement.label }}
@@ -226,6 +227,7 @@
                   </span>
                   <select
                     class="research-tech-card__lab-select"
+                    [attr.aria-label]="(slotIndex === 0 ? ('researches.queue.mainLab' | t) : ('researches.queue.helper' | t)) + ' ' + technology.type"
                     [disabled]="isLabDropdownDisabled(technology.type, slotIndex)"
                     [ngModel]="selectedLabId(technology.type, slotIndex) ?? ''"
                     (ngModelChange)="onLabSelectionChange(technology.type, slotIndex, $event)"
@@ -269,25 +271,21 @@
                 }
               </div>
 
+              <span class="research-state" [class.ready]="preview.enabled">{{ preview.status }}</span>
+              <div class="research-actions">
+                <app-info-preview [label]="'common.economy.preview' | t: { name: technology.type }"
+                  [text]="preview.text" [context]="selectedLabId(technology.type, 0)" />
               <button
                 type="button"
                 class="research-tech-card__action"
-                [class.research-tech-card__action--ready]="canStartResearch(technology)"
-                [disabled]="!canStartResearch(technology)"
-                [appTooltip]="researchButtonTitle(technology)"
+                [class.research-tech-card__action--ready]="preview.enabled"
+                [disabled]="!preview.enabled"
+                [appTooltip]="preview.text"
                 (click)="onStartResearch(technology)"
               >
                 {{ researchButtonLabel(technology) }}
               </button>
-            </div>
-
-            <div class="research-tech-card__description">
-              <p class="planet-building-card__section-title">
-                {{ 'researches.sections.description' | t }}
-              </p>
-              <p class="research-tech-card__description-text">
-                {{ technologyDescription(technology) }}
-              </p>
+              </div>
             </div>
           </article>
         }

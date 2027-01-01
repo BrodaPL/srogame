@@ -29,7 +29,6 @@
       <div class="imperium-view__section-head">
         <div>
           <h3>{{ 'imperium.summary.title' | t }}</h3>
-          <p class="overview-muted">{{ 'imperium.summary.subtitle' | t }}</p>
         </div>
       </div>
       <div class="overview-stats">
@@ -60,36 +59,32 @@
       <div class="imperium-view__section-head">
         <div>
           <h3>{{ 'imperium.attention.title' | t }}</h3>
-          <p class="overview-muted">{{ 'imperium.attention.subtitle' | t }}</p>
         </div>
       </div>
 
-      @if (attentionItems.length === 0) {
+      @if (attentionPlanets.length === 0) {
         <p class="overview-muted">{{ 'imperium.attention.none' | t }}</p>
       } @else {
-        <div class="imperium-view__attention-grid">
-          @for (attention of attentionItems; track trackAttention($index, attention)) {
+        <div class="imperium-view__attention-list">
+          @for (vm of attentionPlanets; track vm.id) {
             <article class="imperium-view__attention-card">
-              <div class="imperium-view__attention-head">
-                <h4>{{ attention.title }}</h4>
-                <span class="badge">{{ attention.planets.length }}</span>
-              </div>
-              <p class="overview-muted">{{ attention.description }}</p>
-              <div class="imperium-view__attention-planets">
-                @for (planet of attention.planets; track planet.label) {
-                  <a
-                    class="imperium-view__attention-link"
-                    [class.imperium-view__attention-link--low]="warningCountClass(planet.warningCount) === 'imperium-view__attention-link--low'"
-                    [class.imperium-view__attention-link--medium]="warningCountClass(planet.warningCount) === 'imperium-view__attention-link--medium'"
-                    [class.imperium-view__attention-link--high]="warningCountClass(planet.warningCount) === 'imperium-view__attention-link--high'"
-                    [class.imperium-view__attention-link--critical]="warningCountClass(planet.warningCount) === 'imperium-view__attention-link--critical'"
-                    routerLink="/game/planet"
-                    [queryParams]="{ x: planet.x, y: planet.y, z: planet.z, highlight: 'attention' }"
-                  >
-                    {{ planet.label }}
-                  </a>
+              <a class="imperium-view__attention-name" routerLink="/game/planet"
+                [queryParams]="{ x: vm.planet.coordinates.x, y: vm.planet.coordinates.y, z: vm.planet.coordinates.z, highlight: 'attention' }">
+                {{ vm.planet.basicInfo.name }} <small>{{ vm.coordinatesLabel }}</small>
+              </a>
+              <div class="imperium-view__alerts">
+                @for (label of vm.attentionLabels; track label) {
+                  @if (label === 'No active research role') {
+                    <a data-tone="idle" routerLink="/game/researches">{{ attentionDisplayLabel(label) }}</a>
+                  } @else {
+                    <a [attr.data-tone]="attentionTone(label)" routerLink="/game/planet"
+                      [queryParams]="{ x: vm.planet.coordinates.x, y: vm.planet.coordinates.y, z: vm.planet.coordinates.z, tab: attentionTab(label), highlight: 'attention' }">
+                      {{ attentionDisplayLabel(label) }}
+                    </a>
+                  }
                 }
               </div>
+              <app-info-preview [label]="vm.planet.basicInfo.name" [text]="attentionDetails(vm)" />
             </article>
           }
         </div>
@@ -100,7 +95,6 @@
       <div class="imperium-view__section-head">
         <div>
           <h3>{{ 'imperium.planets.title' | t }}</h3>
-          <p class="overview-muted">{{ 'imperium.planets.subtitle' | t }}</p>
         </div>
         <div class="imperium-view__controls">
           <label class="imperium-view__control">
@@ -132,43 +126,20 @@
         <div class="imperium-view__planet-grid">
           @for (planetVm of visiblePlanets(); track trackPlanet($index, planetVm); let isFirst = $first) {
             <article class="imperium-view__planet-card" [attr.data-tutorial-id]="isFirst ? 'imperium-primary-planet-card' : null">
-              <app-mini-planet-preview [planet]="planetVm.planet"></app-mini-planet-preview>
-
-              <div class="imperium-view__planet-meta">
-                <span>{{ 'imperium.planets.stats.metal' | t }} {{ formatNumber(planetVm.metalIncome) }}</span>
-                <span>{{ 'imperium.planets.stats.crystal' | t }} {{ formatNumber(planetVm.crystalIncome) }}</span>
-                <span>{{ 'imperium.planets.stats.deuterium' | t }} {{ formatNumber(planetVm.deuteriumIncome) }}</span>
-                <span>{{ 'imperium.planets.stats.energy' | t }} {{ formatNumber(planetVm.energy.used) }} / {{ formatNumber(planetVm.energy.available) }}</span>
+              <div class="colony-header">
+                <app-mini-planet-preview [planet]="planetVm.planet" [compact]="true" />
+                <a routerLink="/game/planet" [queryParams]="planetVm.planet.coordinates">{{ planetVm.coordinatesLabel }} ↗</a>
               </div>
-
-              <div class="imperium-view__planet-meta">
-                <span>{{ 'imperium.planets.stats.industry' | t }} {{ planetVm.powers.industryPower }} + {{ 'imperium.planets.stats.drone' | t }} {{ planetVm.powers.droneIndustryPower }} = {{ planetVm.powers.totalIndustryPower }}</span>
-                <span>{{ 'imperium.planets.stats.shipyard' | t }} {{ planetVm.powers.shipyardPower }}</span>
-                <span>{{ 'imperium.planets.stats.research' | t }} {{ planetVm.powers.researchPower }}</span>
+              <div class="colony-income">
+                <span>{{ 'common.resources.metal' | t }} <b>+{{ formatNumber(planetVm.metalIncome) }}</b></span>
+                <span>{{ 'common.resources.crystal' | t }} <b>+{{ formatNumber(planetVm.crystalIncome) }}</b></span>
+                <span>{{ 'common.resources.deuterium' | t }} <b>+{{ formatNumber(planetVm.deuteriumIncome) }}</b></span>
+                <span [class.deficit]="planetVm.energy.used > planetVm.energy.available">
+                  {{ 'common.resources.energy' | t }} <b>{{ formatNumber(planetVm.energy.available - planetVm.energy.used) }}</b>
+                </span>
               </div>
-
-              <div class="imperium-view__planet-meta">
-                <span>{{ 'imperium.planets.stats.shipRepair' | t }} {{ planetVm.powers.shipRepair }}</span>
-                <span>{{ 'imperium.planets.stats.industryRepair' | t }} {{ planetVm.powers.industryRepair }}</span>
-                <span>{{ 'imperium.planets.stats.droneRepair' | t }} {{ planetVm.powers.droneRepair }}</span>
-              </div>
-
-              @if (planetVm.attentionLabels.length > 0) {
-                <div class="imperium-view__planet-alerts">
-                  @for (attentionLabel of planetVm.attentionLabels; track attentionLabel) {
-                    <span
-                      class="imperium-view__planet-alert"
-                      [class.imperium-view__attention-link--low]="planetAlertClass(planetVm.attentionLabels.length) === 'imperium-view__attention-link--low'"
-                      [class.imperium-view__attention-link--medium]="planetAlertClass(planetVm.attentionLabels.length) === 'imperium-view__attention-link--medium'"
-                      [class.imperium-view__attention-link--high]="planetAlertClass(planetVm.attentionLabels.length) === 'imperium-view__attention-link--high'"
-                      [class.imperium-view__attention-link--critical]="planetAlertClass(planetVm.attentionLabels.length) === 'imperium-view__attention-link--critical'"
-                    >
-                      {{ attentionDisplayLabel(attentionLabel) }}
-                    </span>
-                  }
-                </div>
-              }
-
+              <a class="colony-queues" routerLink="/game/planet"
+                [queryParams]="{ x: planetVm.planet.coordinates.x, y: planetVm.planet.coordinates.y, z: planetVm.planet.coordinates.z, tab: 'queues' }">
               <div class="imperium-view__queue-group">
                 <p class="imperium-view__queue-title">{{ 'imperium.planets.queues.buildings' | t }}</p>
                 <p class="imperium-view__queue-body">
@@ -187,6 +158,23 @@
                 <p class="imperium-view__queue-title">{{ 'imperium.planets.queues.research' | t }}</p>
                 <p class="imperium-view__queue-body">{{ planetVm.researchSummary }}</p>
               </div>
+              </a>
+              <details class="colony-details">
+                <summary>{{ 'common.economy.planetActions' | t }}</summary>
+              <app-mini-planet-preview [planet]="planetVm.planet"></app-mini-planet-preview>
+
+
+              <div class="imperium-view__planet-meta">
+                <span>{{ 'imperium.planets.stats.industry' | t }} {{ planetVm.powers.industryPower }} + {{ 'imperium.planets.stats.drone' | t }} {{ planetVm.powers.droneIndustryPower }} = {{ planetVm.powers.totalIndustryPower }}</span>
+                <span>{{ 'imperium.planets.stats.shipyard' | t }} {{ planetVm.powers.shipyardPower }}</span>
+                <span>{{ 'imperium.planets.stats.research' | t }} {{ planetVm.powers.researchPower }}</span>
+              </div>
+
+              <div class="imperium-view__planet-meta">
+                <span>{{ 'imperium.planets.stats.shipRepair' | t }} {{ planetVm.powers.shipRepair }}</span>
+                <span>{{ 'imperium.planets.stats.industryRepair' | t }} {{ planetVm.powers.industryRepair }}</span>
+                <span>{{ 'imperium.planets.stats.droneRepair' | t }} {{ planetVm.powers.droneRepair }}</span>
+              </div>
 
               <div class="imperium-view__queue-group imperium-view__queue-group--actions">
                 <p class="imperium-view__queue-title">{{ 'imperium.planets.actions.title' | t }}</p>
@@ -203,6 +191,8 @@
                       {{ isAbandonPending(planetVm) ? ('imperium.planets.actions.abandoning' | t) : ('imperium.planets.actions.abandon' | t) }}
                     </button>
                   </span>
+                  <app-info-preview [label]="'imperium.planets.actions.abandon' | t"
+                    [text]="canAbandonPlanet(planetVm) ? ('imperium.planets.abandon.tooltip' | t) : abandonBlockedCopy()" />
                   <p class="imperium-view__action-hint">
                     {{ 'imperium.planets.abandon.hint' | t }}
                   </p>
@@ -239,6 +229,7 @@
                   }
                 </div>
               </div>
+              </details>
             </article>
           }
         </div>

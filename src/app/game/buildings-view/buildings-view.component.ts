@@ -47,15 +47,15 @@ import {
   PlanetObjectDetailSection,
   PlanetObjectDialogComponent,
 } from '../planet-view/planet-object-dialog.component';
-import { MiniPlanetPreviewComponent } from '../ui/mini-planet-preview/mini-planet-preview.component';
+import { PlanetPickerComponent } from '../ui/planet-picker.component';
 import {
   PlanetPowersDisplay,
   ResourceDisplay,
   ResourcesComponent,
   ResourceTitleLink,
 } from '../ui/resources/resources.component';
+import { buildingUpgradePreview } from '../ui/investment-preview';
 import { InfoPreviewComponent } from '../../shared/tooltip/info-preview.component';
-import { savingTurns } from '../ui/resource-forecast';
 import { smallResourceCostIconPath, type ResourceCostIconKey } from '../ui/resource-cost-icon-path';
 import { TooltipDirective } from '../../shared/tooltip/tooltip.directive';
 import { TopMenuComponent } from '../ui/top-menu/top-menu.component';
@@ -96,7 +96,7 @@ type BuildingQueueRowVm = {
   imports: [
     TopMenuComponent,
     ResourcesComponent,
-    MiniPlanetPreviewComponent,
+    PlanetPickerComponent,
     CdkDropList,
     CdkDrag,
     CdkDragHandle,
@@ -106,7 +106,7 @@ type BuildingQueueRowVm = {
     I18nPipe,
   ],
   templateUrl: './buildings-view.component.html',
-  styleUrl: './buildings-view.component.css',
+  styleUrls: ['../ui/economy-layout.css', './buildings-view.component.css'],
 })
 export class BuildingsViewComponent implements OnInit {
   private readonly i18n = inject(I18nService);
@@ -119,11 +119,6 @@ export class BuildingsViewComponent implements OnInit {
   protected loadError: string | null = null;
   protected selectedMode: BuildingsMode = 'r';
   protected ownedPlanets: ClientPlanetDto[] = [];
-  protected planetListOpen = false;
-  private readonly previews = new Map<BuildingType, {
-    rows: PlanetObjectDetailRow[];
-    text: string;
-  }>();
 
   protected selectedPlanetId: string | null = null;
   protected metalDisplay: ResourceDisplay | null = null;
@@ -230,13 +225,8 @@ export class BuildingsViewComponent implements OnInit {
 
   protected selectPlanet(planet: ClientPlanetDto): void {
     if (this.isBuildingQueueInteractionDisabled()) return;
-    this.planetListOpen = false;
     this.selectedPlanetId = this.planetId(planet);
     this.rebuildSelectedPlanetState();
-  }
-
-  protected isSelectedPlanet(planet: ClientPlanetDto): boolean {
-    return this.planetId(planet) === this.selectedPlanetId;
   }
 
   protected buildingLevel(buildingType: BuildingType): number {
@@ -271,23 +261,6 @@ export class BuildingsViewComponent implements OnInit {
     }));
   }
 
-  protected unmetRequirementRows(building: Building): BuildingRequirementRowVm[] {
-    return this.buildingRequirementRows(building).filter((row) => !row.isMet);
-  }
-
-  protected unmetRequirementsLabel(building: Building): string | null {
-    const rows = this.buildingRequirementRows(building);
-    const unmet = rows.filter(row => !row.isMet).length;
-    if (unmet === 0) {
-      return null;
-    }
-
-    return this.i18n.t('buildings.requirements.unmet', {
-      unmet,
-      total: rows.length,
-    });
-  }
-
   protected buildingBuildLabel(building: Building): string {
     if (this.isBuildingUnderConstruction(building.type)) {
       return this.i18n.t('buildings.actions.underConstruction');
@@ -300,99 +273,38 @@ export class BuildingsViewComponent implements OnInit {
     return this.i18n.t('buildings.actions.build');
   }
 
-  protected buildingBlocker(building: Building): string | null {
-    const planet = this.selectedPlanet();
-    if (!planet || planet.info.ownerId === null) return this.i18n.t('buildings.summary.noPlanetSelected');
-    if (this.isBuildingQueueInteractionDisabled()) return this.i18n.t('buildings.preview.busy');
-    if (this.isBuildingQueued(building.type)) return this.buildingBuildLabel(building);
-    if (this.isBuildingQueueFull()) return this.i18n.t('buildings.preview.full');
-    const requirements = this.unmetRequirementsLabel(building);
-    if (requirements) return requirements;
-    return this.buildingCostRows(building).every(row => row.isEnough)
-      ? null : this.i18n.t('buildings.preview.stock');
-  }
+  private readonly previews = new Map<BuildingType, ReturnType<typeof buildingUpgradePreview>>();
 
   protected buildingPreview(building: Building) {
-    if (this.isBuildingQueueInteractionDisabled()) {
-      return { rows: [], text: this.i18n.t('buildings.preview.busy') };
-    }
+    const busy = this.isBuildingQueueInteractionDisabled();
     const cached = this.previews.get(building.type);
-    if (cached) return cached;
-    const rows = this.upgradeRows(building);
+    if (!busy && cached) return cached;
+    const planet = this.selectedPlanet();
     const level = this.buildingLevel(building.type);
-    const text = [
-      `${building.type} · L${level} → L${level + 1}`,
-      ...rows.map(row => row.value ? row.label + ' · ' + row.value : row.label),
-    ].join('\n');
-    const preview = { rows, text };
-    this.previews.set(building.type, preview);
-    return preview;
-  }
-
-  private upgradeRows(building: Building): PlanetObjectDetailRow[] {
-    const level = this.buildingLevel(building.type);
-    const number = (value: number) => value.toLocaleString(this.i18n.language());
-    const label = (key: string) => this.i18n.t('buildings.preview.' + key);
-    const blocker = this.buildingBlocker(building);
-    const rows: PlanetObjectDetailRow[] = [{
-      label: this.i18n.t('buildings.dialog.status'),
-      value: blocker ?? label('available'),
-    }];
     const queued = this.isBuildingQueued(building.type)
       ? this.buildingQueueRows().find(row => row.buildingType === building.type)
       : undefined;
-    if (queued) {
-      rows.push({ label: this.i18n.t('buildings.table.eta'), value: String(queued.estimatedTurnsForCompletion ?? '—') });
-    } else {
-      rows.push(...this.unmetRequirementRows(building).map(row => ({
-        label: this.i18n.t('buildings.requirements.missing'), value: row.label
-      })));
-      const budget = this.buildingCostRows(building).map(({key, label, amount}) => {
-        const display = this[`${key}Display`];
-        return {
-          label,
-          current: display?.current ?? 0,
-          cost: amount,
-          income: display?.productionPerTurn ?? 0,
-          capacity: display?.capacity ?? 0,
-        };
-      });
-      const missing = budget.filter(r => r.cost > r.current);
-      rows.push({ label: label('cost'), value: budget.map(r => r.label + ' ' + number(r.cost)).join('  ') });
-      if (missing.length) {
-        rows.push({ label: label('missing'), tone: 'bad',
-          value: missing.map(r => r.label + ' ' + number(r.cost - r.current)).join('  ') });
-        const turns = savingTurns(budget);
-        rows.push(turns === null ? { label: label('blocked'), value: '' }
-          : { label: label('saving'), value: number(turns) });
-      } else if (!blocker) {
-        rows.push({ label: label('after'),
-          value: budget.map(r => r.label + ' ' + number(r.current - r.cost)).join('  ') });
-      }
-      // Idle drones switch to construction as soon as the queue has work.
-      const power = this.currentIndustryPower() + this.currentDroneProductionRouting().basePower;
-      rows.push(power > 0 ? {
-        label: label('duration'),
-        value: number(Math.ceil(this.baseConstructionTime(building.type, level + 1) / power)),
-      } : { label: label('noIndustry'), value: '' });
-    }
-    if (building.production1[level] != null && building.type !== BuildingType.FUSION_REACTOR) {
-      rows.push({
-        label: this.buildingProductionLabel(building) + ' (' + label('nominal') + ')',
-        value: number(this.getRawProductionAtLevel(building, level)) + ' → ' + number(building.production1[level]),
-      });
-      if (building.powerConsumption > 0) {
-        rows.push({ label: label('consumption'),
-          value: number(level * building.powerConsumption) + ' → ' + number((level + 1) * building.powerConsumption) });
-      }
-    } else {
-      rows.push({ label: this.buildingDescription(building), value: '' });
-    }
-    return rows;
+    const blocked = !planet || planet.info.ownerId === null
+      ? this.i18n.t('buildings.summary.noPlanetSelected')
+      : busy ? this.i18n.t('buildings.preview.busy')
+      : queued ? this.buildingBuildLabel(building)
+      : this.isBuildingQueueFull() ? this.i18n.t('buildings.preview.full') : null;
+    const power = this.currentIndustryPower() + this.currentDroneProductionRouting().basePower;
+    const preview = buildingUpgradePreview(this.i18n, building, level, {
+      stock: { metal: this.metalDisplay, crystal: this.crystalDisplay, deuterium: this.deuteriumDisplay },
+      requirements: this.buildingRequirementRows(building),
+      blocked,
+      paid: !!queued,
+      durationLabel: this.i18n.t(queued ? 'buildings.table.eta' : 'buildings.preview.duration'),
+      duration: queued ? queued.estimatedTurnsForCompletion
+        : power > 0 ? Math.ceil(this.baseConstructionTime(building.type, level + 1) / power) : null,
+    }, this.buildingProductionLabel(building), this.buildingDescription(building));
+    if (!busy) this.previews.set(building.type, preview);
+    return preview;
   }
 
   protected onBuildBuilding(building: Building): void {
-    if (this.buildingBlocker(building)) {
+    if (!this.buildingPreview(building).enabled) {
       return;
     }
 
@@ -630,7 +542,6 @@ export class BuildingsViewComponent implements OnInit {
   }
 
   private rebuildSelectedPlanetState(): void {
-    this.previews.clear();
     this.buildingLevelsByType.clear();
     this.buildingCurrentPowerByType.clear();
     this.buildingCurrentStructuralPointsByType.clear();
@@ -683,6 +594,7 @@ export class BuildingsViewComponent implements OnInit {
   }
 
   private updateResourceDisplays(): void {
+    this.previews.clear();
     const planet = this.selectedPlanet();
     if (!planet) {
       this.metalDisplay = null;

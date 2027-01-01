@@ -1,4 +1,19 @@
 export const commonPl = {
+  economy: {
+    preview: 'Podgląd · {{name}}',
+    quantity: 'Liczba jednostek · {{name}}',
+    enterAmount: 'Podaj liczbę sztuk',
+    productionTime: 'Czas produkcji partii (tury)',
+    depot: 'Magazyn bomb · {{current}}/{{capacity}} · w kolejce {{queued}}',
+    selectLab: 'Wybierz główne laboratorium',
+    noFreeLab: 'Brak wolnych laboratoriów',
+    labBusy: 'Laboratorium zajęte',
+    researchPreview: 'Koszt i czas badania',
+    planetActions: 'Szczegóły i akcje planety',
+    standard: 'Wszystkie modyfikatory wynoszą 100%.',
+    onlyModifiers: 'Pokaż tylko różnice',
+    allParameters: 'Pokaż wszystkie parametry',
+  },
   resources: {
     stored: 'Przyrost w magazynie',
     metal: 'Metal', crystal: 'Kryształ', deuterium: 'Deuter', energy: 'Energia', powers: 'Moce',

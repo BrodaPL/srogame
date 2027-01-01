@@ -36,6 +36,8 @@ import { MiniPlanetPreviewComponent } from '../ui/mini-planet-preview/mini-plane
 import { PlanetPowersDisplay, ResourceDisplay, ResourcesComponent } from '../ui/resources/resources.component';
 import { TopMenuComponent } from '../ui/top-menu/top-menu.component';
 import { TutorialService } from '../../tutorial/tutorial.service';
+import { attentionTone, planetAttentionTab } from '../ui/planet-attention';
+import { InfoPreviewComponent } from '../../shared/tooltip/info-preview.component';
 import { TooltipDirective } from '../../shared/tooltip/tooltip.directive';
 
 type ImperiumSortOption =
@@ -85,25 +87,11 @@ type ImperiumPlanetVm = {
   buildingQueueSummary: string[];
   shipyardQueueSummary: string[];
   researchSummary: string;
+  hasResearchRole: boolean;
   hasAttention: boolean;
   hasActiveQueues: boolean;
   isQueueIdle: boolean;
   attentionLabels: string[];
-};
-
-type ImperiumAttentionVm = {
-  key: string;
-  title: string;
-  description: string;
-  planets: ImperiumAttentionPlanetVm[];
-};
-
-type ImperiumAttentionPlanetVm = {
-  label: string;
-  x: number;
-  y: number;
-  z: number;
-  warningCount: number;
 };
 
 type ImperiumShipSummaryVm = {
@@ -129,6 +117,7 @@ type ImperiumBuildingStatsVm = {
     FormsModule,
     RouterLink,
     TooltipDirective,
+    InfoPreviewComponent,
     I18nPipe
   ],
   templateUrl: './imperium-view.component.html',
@@ -155,7 +144,9 @@ export class ImperiumViewComponent implements OnInit {
   protected ownedPlanets: ClientPlanetDto[] = [];
   protected activeFleets: Fleet[] = [];
   protected planetVms: ImperiumPlanetVm[] = [];
-  protected attentionItems: ImperiumAttentionVm[] = [];
+  protected attentionPlanets: ImperiumPlanetVm[] = [];
+  protected readonly attentionTone = attentionTone;
+  protected readonly attentionTab = planetAttentionTab;
   protected shipSummaries: ImperiumShipSummaryVm[] = [];
   protected buildingStats: ImperiumBuildingStatsVm[] = [];
 
@@ -207,10 +198,6 @@ export class ImperiumViewComponent implements OnInit {
     return planetVm.id;
   }
 
-  protected trackAttention(_index: number, attention: ImperiumAttentionVm): string {
-    return attention.key;
-  }
-
   protected trackShipSummary(_index: number, shipSummary: ImperiumShipSummaryVm): string {
     return shipSummary.shipType;
   }
@@ -224,27 +211,7 @@ export class ImperiumViewComponent implements OnInit {
       return '--';
     }
 
-    return `${Math.round(value * 100) / 100}`;
-  }
-
-  protected warningCountClass(warningCount: number): string {
-    if (warningCount >= 4) {
-      return 'imperium-view__attention-link--critical';
-    }
-
-    if (warningCount === 3) {
-      return 'imperium-view__attention-link--high';
-    }
-
-    if (warningCount === 2) {
-      return 'imperium-view__attention-link--medium';
-    }
-
-    return 'imperium-view__attention-link--low';
-  }
-
-  protected planetAlertClass(warningCount: number): string {
-    return this.warningCountClass(warningCount);
+    return value.toLocaleString(this.i18n.language(), { maximumFractionDigits: 2 });
   }
 
   protected canAbandonPlanet(_planetVm: ImperiumPlanetVm): boolean {
@@ -273,6 +240,15 @@ export class ImperiumViewComponent implements OnInit {
 
   protected attentionDisplayLabel(label: string): string {
     return this.i18n.t(`imperium.attention.labels.${this.attentionLabelKey(label)}`);
+  }
+
+  protected attentionDetails(vm: ImperiumPlanetVm): string {
+    return vm.attentionLabels.map(label => {
+      const key = this.attentionLabelKey(label);
+      const description = ['damagedBuildingsNoRepair', 'damagedDefencesNoRepair'].includes(key)
+        ? 'damagedGroundNoRepair' : key;
+      return this.attentionDisplayLabel(label) + ' · ' + this.i18n.t('imperium.attention.descriptions.' + description);
+    }).join('\n');
   }
 
   protected idleLabel(): string {
@@ -369,7 +345,9 @@ export class ImperiumViewComponent implements OnInit {
   private rebuildDashboardState(): void {
     const techLevels = this.extractGlobalTechLevels(this.ownedPlanets);
     this.planetVms = this.ownedPlanets.map((planet) => this.createPlanetVm(planet, techLevels));
-    this.attentionItems = this.createAttentionItems(this.planetVms);
+    this.attentionPlanets = this.planetVms.filter(vm => vm.hasAttention)
+      .sort((a, b) => Number(b.attentionLabels.some(label => attentionTone(label) === 'danger'))
+        - Number(a.attentionLabels.some(label => attentionTone(label) === 'danger')));
     this.shipSummaries = this.createShipSummaries(this.ownedPlanets);
     this.buildingStats = this.createBuildingStats(this.ownedPlanets);
     this.rebuildSummaryDisplays(this.planetVms, techLevels);
@@ -458,7 +436,7 @@ export class ImperiumViewComponent implements OnInit {
         this.activeShipyardQueues += 1;
       }
 
-      if (!planetVm.researchSummary.startsWith('Idle')) {
+      if (planetVm.hasResearchRole) {
         this.activeResearchRoles += 1;
       }
     }
@@ -516,7 +494,8 @@ export class ImperiumViewComponent implements OnInit {
     const buildingQueueSummary = this.buildingQueueSummary(planet.objects.buildingQueue);
     const shipyardQueueSummary = this.shipyardQueueSummary(planet.objects.shipyardQueue);
     const researchSummary = this.researchSummary(planet);
-    const attentionLabels = this.planetAttentionLabels(planet, energy, powers, researchSummary);
+    const hasResearchRole = !!(planet.objects.currentResearchQueue || planet.objects.researchHelperFor);
+    const attentionLabels = this.planetAttentionLabels(planet, energy, powers, hasResearchRole);
 
     return {
       id: this.coordinatesLabel(planet),
@@ -531,120 +510,11 @@ export class ImperiumViewComponent implements OnInit {
       buildingQueueSummary,
       shipyardQueueSummary,
       researchSummary,
+      hasResearchRole,
       hasAttention: attentionLabels.length > 0,
-      hasActiveQueues: buildingQueueSummary.length > 0 || shipyardQueueSummary.length > 0 || !researchSummary.startsWith('Idle'),
-      isQueueIdle: buildingQueueSummary.length === 0 && shipyardQueueSummary.length === 0 && researchSummary.startsWith('Idle'),
+      hasActiveQueues: buildingQueueSummary.length > 0 || shipyardQueueSummary.length > 0 || hasResearchRole,
+      isQueueIdle: buildingQueueSummary.length === 0 && shipyardQueueSummary.length === 0 && !hasResearchRole,
       attentionLabels
-    };
-  }
-
-  private createAttentionItems(planetVms: ImperiumPlanetVm[]): ImperiumAttentionVm[] {
-    return [
-      this.createAttentionItem(
-        'energyDeficit',
-        this.i18n.t('imperium.attention.labels.energyDeficit'),
-        this.i18n.t('imperium.attention.descriptions.energyDeficit'),
-        planetVms.filter((planetVm) => planetVm.energy.used > planetVm.energy.available)
-      ),
-      this.createAttentionItem(
-        'energyReduction',
-        this.i18n.t('imperium.attention.labels.energyReduction'),
-        this.i18n.t('imperium.attention.descriptions.energyReduction'),
-        planetVms.filter((planetVm) => planetVm.attentionLabels.includes('Energy reduction'))
-      ),
-      this.createAttentionItem(
-        'idleBuildingQueue',
-        this.i18n.t('imperium.attention.labels.idleBuildingQueue'),
-        this.i18n.t('imperium.attention.descriptions.idleBuildingQueue'),
-        planetVms.filter((planetVm) => planetVm.buildingQueueSummary.length === 0)
-      ),
-      this.createAttentionItem(
-        'idleShipyardQueue',
-        this.i18n.t('imperium.attention.labels.idleShipyardQueue'),
-        this.i18n.t('imperium.attention.descriptions.idleShipyardQueue'),
-        planetVms.filter((planetVm) => planetVm.shipyardQueueSummary.length === 0)
-      ),
-      this.createAttentionItem(
-        'idleResearchRole',
-        this.i18n.t('imperium.attention.labels.idleResearchRole'),
-        this.i18n.t('imperium.attention.descriptions.idleResearchRole'),
-        planetVms.filter((planetVm) => planetVm.researchSummary.startsWith('Idle'))
-      ),
-      this.createAttentionItem(
-        'limitedIndustryPower',
-        this.i18n.t('imperium.attention.labels.limitedIndustryPower'),
-        this.i18n.t('imperium.attention.descriptions.limitedIndustryPower'),
-        planetVms.filter((planetVm) => planetVm.powers.industryPowerLimited)
-      ),
-      this.createAttentionItem(
-        'limitedShipyardPower',
-        this.i18n.t('imperium.attention.labels.limitedShipyardPower'),
-        this.i18n.t('imperium.attention.descriptions.limitedShipyardPower'),
-        planetVms.filter((planetVm) => planetVm.powers.shipyardPowerLimited)
-      ),
-      this.createAttentionItem(
-        'limitedResearchPower',
-        this.i18n.t('imperium.attention.labels.limitedResearchPower'),
-        this.i18n.t('imperium.attention.descriptions.limitedResearchPower'),
-        planetVms.filter((planetVm) => planetVm.powers.researchPowerLimited)
-      ),
-      this.createAttentionItem(
-        'damagedShipsPresent',
-        this.i18n.t('imperium.attention.labels.damagedShipsPresent'),
-        this.i18n.t('imperium.attention.descriptions.damagedShipsPresent'),
-        planetVms.filter((planetVm) => planetVm.attentionLabels.includes('Damaged ships present'))
-      ),
-      this.createAttentionItem(
-        'damagedShipsNoRepair',
-        this.i18n.t('imperium.attention.labels.damagedShipsNoRepair'),
-        this.i18n.t('imperium.attention.descriptions.damagedShipsNoRepair'),
-        planetVms.filter((planetVm) => planetVm.attentionLabels.includes('Damaged ships without repair capability'))
-      ),
-      this.createAttentionItem(
-        'damagedBuildingsPresent',
-        this.i18n.t('imperium.attention.labels.damagedBuildingsPresent'),
-        this.i18n.t('imperium.attention.descriptions.damagedBuildingsPresent'),
-        planetVms.filter((planetVm) => planetVm.attentionLabels.includes('Damaged buildings present'))
-      ),
-      this.createAttentionItem(
-        'damagedDefencesPresent',
-        this.i18n.t('imperium.attention.labels.damagedDefencesPresent'),
-        this.i18n.t('imperium.attention.descriptions.damagedDefencesPresent'),
-        planetVms.filter((planetVm) => planetVm.attentionLabels.includes('Damaged defences present'))
-      ),
-      this.createAttentionItem(
-        'damagedGroundNoRepair',
-        this.i18n.t('imperium.attention.labels.damagedGroundNoRepair'),
-        this.i18n.t('imperium.attention.descriptions.damagedGroundNoRepair'),
-        planetVms.filter((planetVm) =>
-          planetVm.attentionLabels.includes('Damaged buildings without repair capability')
-          || planetVm.attentionLabels.includes('Damaged defences without repair capability')
-        )
-      )
-    ].filter((entry): entry is ImperiumAttentionVm => entry !== null);
-  }
-
-  private createAttentionItem(
-    key: string,
-    title: string,
-    description: string,
-    planets: ImperiumPlanetVm[]
-  ): ImperiumAttentionVm | null {
-    if (planets.length === 0) {
-      return null;
-    }
-
-    return {
-      key,
-      title,
-      description,
-      planets: planets.map((planetVm) => ({
-        label: `${planetVm.planet.basicInfo.name} (${planetVm.coordinatesLabel})`,
-        x: planetVm.planet.coordinates.x,
-        y: planetVm.planet.coordinates.y,
-        z: planetVm.planet.coordinates.z,
-        warningCount: planetVm.attentionLabels.length
-      }))
     };
   }
 
@@ -690,7 +560,7 @@ export class ImperiumViewComponent implements OnInit {
     planet: ClientPlanetDto,
     energy: EnergyState,
     powers: PlanetPowerState,
-    researchSummary: string
+    hasResearchRole: boolean
   ): string[] {
     const labels: string[] = [];
 
@@ -710,7 +580,7 @@ export class ImperiumViewComponent implements OnInit {
       labels.push('Empty shipyard queue');
     }
 
-    if (researchSummary.startsWith('Idle')) {
+    if (!hasResearchRole && this.buildingLevel(planet, BuildingType.RESEARCH_LAB) > 0) {
       labels.push('No active research role');
     }
 
@@ -1030,14 +900,14 @@ export class ImperiumViewComponent implements OnInit {
   private researchSummary(planet: ClientPlanetDto): string {
     if (planet.objects.currentResearchQueue) {
       const entry = planet.objects.currentResearchQueue;
-      return `Researching ${entry.technologyType} L${entry.nextLevel}`;
+      return this.i18n.t('imperium.planets.queues.researching', { name: entry.technologyType, level: entry.nextLevel });
     }
 
     if (planet.objects.researchHelperFor) {
-      return `Helping ${planet.objects.researchHelperFor.technologyType}`;
+      return this.i18n.t('imperium.planets.queues.helping', { name: planet.objects.researchHelperFor.technologyType });
     }
 
-    return 'Idle';
+    return this.idleLabel();
   }
 
   private extractGlobalTechLevels(planets: ClientPlanetDto[]): Map<TechnologyType, number> {

@@ -1,0 +1,83 @@
+:host {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+  align-content: start;
+}
+.buildings-view, .production-view { container: economy / inline-size; }
+.game-dashboard__layout {
+  grid-template-columns: minmax(0, 1fr) clamp(230px, 23cqi, 300px);
+  gap: 12px;
+}
+.game-dashboard__main {
+  container: orders / inline-size;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.overview-card {
+  min-width: 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: linear-gradient(125deg, #18212c, #111923);
+  gap: 10px;
+}
+.game-dashboard__categories-card { padding: 5px; }
+.game-dashboard__toggle { padding: 9px; border-radius: 8px; }
+.game-dashboard__section-head { align-items: center; }
+.game-dashboard__section-head > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 16px;
+  align-items: baseline;
+  justify-content: space-between;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.overview-card h3 { font-size: 1.06rem; margin: 0; }
+.overview-muted, .queue-empty { font-size: .83rem; color: #b6c4d2; margin: 0; }
+.queue-empty { border-top: 1px solid var(--line); padding-top: 8px; }
+.overview-table-wrapper { min-width: 0; max-width: 100%; }
+.overview-table td:last-child { white-space: nowrap; }
+
+.game-dashboard__cost-chip:has(.game-dashboard__cost-chip-icon) {
+  background: #0c131d80;
+  border-radius: 6px;
+  padding: 3px 6px 3px 3px;
+  min-width: 0;
+  font: 600 .81rem var(--font-sans), sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.game-dashboard__cost-chip-icon { width: 24px; height: 24px; flex-basis: 24px; }
+.build-status { color: #ffba97; font-size: .79rem; font-weight: 600; }
+.build-status--ready { color: #83dcb1; }
+.build-status--paid { color: #a4c6de; }
+.game-dashboard__build-error { grid-column: 1/-1; }
+.game-dashboard__action-button {
+  min-width: 0;
+  border-radius: 7px;
+  padding: 9px 5px;
+  border-color: #efb3579e;
+  color: #ffcf84;
+  background: linear-gradient(120deg, #efb35726, #efb3570a);
+}
+.game-dashboard__action-button:disabled {
+  color: #9cabbc;
+  opacity: 1;
+  background: #ffffff04;
+  border-color: #ffffff14;
+}
+.game-dashboard__rail {
+  max-height: none;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+@container economy (max-width: 970px) {
+  .game-dashboard__layout { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .game-dashboard__rail { grid-row: 2; padding: 5px; gap: 4px; }
+}
+@container orders (max-width: 500px) {
+  .overview-card { padding: 9px; }
+  .game-dashboard__toggle-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .game-dashboard__toggle { font-size: .8rem; padding: 6px; }
+}

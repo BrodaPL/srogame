@@ -1,6 +1,7 @@
 import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
 import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { attentionTone, planetAttentionTab } from '../ui/planet-attention';
 import { ActivatedRoute, Router } from '@angular/router';
 import { catchError, finalize, forkJoin, of, timeout } from 'rxjs';
 import { GameApiService } from '../../core/game-api.service';
@@ -18,7 +19,6 @@ import {
   buildingProductionLabel,
   contextualBuildingProductionLabel,
 } from '../../models/buildings/building-production-label';
-import { BuildingRequirement } from '../../models/buildings/building-requirement';
 import { BuildingType } from '../../models/enums/building-type';
 import { DefenceType } from '../../models/enums/defence-type';
 import { HullClass } from '../../models/enums/hull-class';
@@ -59,7 +59,6 @@ import {
 import { PlanetImageHelper } from '../../models/planets/planet-image-helper';
 import { planetImageVariantToStyle } from '../../models/planets/planet-image-variant';
 import { ResourcesPack } from '../../models/resources-pack';
-import { TechRequirement } from '../../models/tech/tech-requirement';
 import {
   industryPowerMultiplier,
   researchPowerMultiplier,
@@ -98,6 +97,8 @@ import type {
   PlanetObjectDetailRow,
   PlanetObjectDetailSection,
 } from './planet-object-dialog.component';
+import { buildingUpgradePreview, shipyardPreview } from '../ui/investment-preview';
+import { InfoPreviewComponent } from '../../shared/tooltip/info-preview.component';
 import { TooltipDirective } from '../../shared/tooltip/tooltip.directive';
 import { FleetOperationCardComponent } from '../ui/fleet-operation-card/fleet-operation-card.component';
 
@@ -176,6 +177,7 @@ type ResearchQueueRowVm = {
     CdkDragHandle,
     PlanetObjectDialogComponent,
     TooltipDirective,
+    InfoPreviewComponent,
     FleetOperationCardComponent,
     I18nPipe,
   ],
@@ -934,66 +936,38 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
     return this.i18n.t('planetView.card.build');
   }
 
-  protected buildingBuildTitle(building: Building): string {
-    if (this.isBuildingQueueFull()) {
-      return this.i18n.t('planetView.card.queueFull');
-    }
+  private readonly previews = new Map<BuildingType, ReturnType<typeof buildingUpgradePreview>>();
 
-    if (this.buildingStartInFlightByType.has(building.type)) {
-      return this.i18n.t('planetView.card.addingToQueue');
-    }
-
-    if (this.isBuildingUnderConstruction(building.type)) {
-      return this.i18n.t('planetView.card.underConstruction');
-    }
-
-    if (this.isBuildingQueued(building.type)) {
-      return this.i18n.t('planetView.card.queued');
-    }
-
-    if (!this.canBuildBuilding(building)) {
-      return this.i18n.t('planetView.card.requirementsOrResources');
-    }
-
-    return this.i18n.t('planetView.card.addBuildingToQueue');
-  }
-
-  protected canBuildBuilding(building: Building): boolean {
-    if (!this.planet || this.planet.info.ownerId === null) {
-      return false;
-    }
-
-    if (this.buildingStartInFlightByType.has(building.type)) {
-      return false;
-    }
-
-    if (this.isBuildingQueueFull()) {
-      return false;
-    }
-
-    if (this.isBuildingQueued(building.type)) {
-      return false;
-    }
-
-    const levelWeAreUpgradingTo = this.buildingLevel(building.type) + 1;
-    const cost = building.getCostForLevel(levelWeAreUpgradingTo);
-    if (!this.hasEnoughResources(cost)) {
-      return false;
-    }
-
-    if (!this.hasBuildingRequirements(building.buildingRequirements, levelWeAreUpgradingTo)) {
-      return false;
-    }
-
-    if (!this.hasTechRequirements(building.techRequirements, levelWeAreUpgradingTo)) {
-      return false;
-    }
-
-    return true;
+  protected buildingPreview(building: Building) {
+    const busy = this.isBuildingQueueInteractionDisabled();
+    const cached = this.previews.get(building.type);
+    if (!busy && cached) return cached;
+    const planet = this.planet;
+    const level = this.buildingLevel(building.type);
+    const queued = this.isBuildingQueued(building.type)
+      ? this.buildingQueueRows().find(row => row.buildingType === building.type)
+      : undefined;
+    const blocked = !planet || planet.info.ownerId === null
+      ? this.i18n.t('buildings.summary.noPlanetSelected')
+      : busy ? this.i18n.t('buildings.preview.busy')
+      : queued ? this.buildingBuildLabel(building)
+      : this.isBuildingQueueFull() ? this.i18n.t('buildings.preview.full') : null;
+    const power = this.currentIndustryPower() + this.currentDroneProductionRouting().basePower;
+    const preview = buildingUpgradePreview(this.i18n, building, level, {
+      stock: { metal: this.metalDisplay, crystal: this.crystalDisplay, deuterium: this.deuteriumDisplay },
+      requirements: this.buildingRequirementRows(building),
+      blocked,
+      paid: !!queued,
+      durationLabel: this.i18n.t(queued ? 'buildings.table.eta' : 'buildings.preview.duration'),
+      duration: queued ? queued.estimatedTurnsForCompletion
+        : power > 0 ? Math.ceil(this.baseConstructionTime(building.type, level + 1) / power) : null,
+    }, this.buildingProductionLabel(building), resolveBlueprintText(this.i18n, building.description));
+    if (!busy) this.previews.set(building.type, preview);
+    return preview;
   }
 
   protected onBuildBuilding(building: Building): void {
-    if (!this.canBuildBuilding(building)) {
+    if (!this.buildingPreview(building).enabled) {
       return;
     }
 
@@ -1457,7 +1431,7 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
     if (rows.length === 0) {
       return [
         {
-          label: 'None',
+          label: this.i18n.t('buildings.requirements.none'),
           isMet: true,
           isPlaceholder: true,
         },
@@ -1491,7 +1465,7 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
     }
 
     if (rows.length === 0) {
-      return [{ label: 'None', isMet: true, isPlaceholder: true }];
+      return [{ label: this.i18n.t('buildings.requirements.none'), isMet: true, isPlaceholder: true }];
     }
 
     return rows;
@@ -1513,86 +1487,6 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
     return this.currentDefenceAmount(defence.type) <= 0;
   }
 
-  protected canBuildShip(ship: Ship): boolean {
-    if (!this.planet || this.planet.info.ownerId === null) {
-      return false;
-    }
-
-    if (this.buildingLevel(BuildingType.SHIPYARD) <= 0) {
-      return false;
-    }
-
-    if (this.shipStartInFlightByType.has(ship.type)) {
-      return false;
-    }
-
-    if (this.isShipQueueFull()) {
-      return false;
-    }
-
-    const amount = this.shipAmount(ship.type);
-    if (amount === null) {
-      return false;
-    }
-
-    const totalCost = this.multiplyCost(ship.cost, amount);
-    if (!this.hasEnoughResources(totalCost)) {
-      return false;
-    }
-
-    if (!this.hasBuildingRequirements(ship.buildingRequirements, 1)) {
-      return false;
-    }
-
-    if (!this.hasTechRequirements(ship.techRequirements, 1)) {
-      return false;
-    }
-
-    return true;
-  }
-
-  protected canBuildDefence(defence: Defence): boolean {
-    if (!this.planet || this.planet.info.ownerId === null) {
-      return false;
-    }
-
-    if (this.buildingLevel(BuildingType.SHIPYARD) <= 0) {
-      return false;
-    }
-
-    if (this.defenceStartInFlightByType.has(defence.type)) {
-      return false;
-    }
-
-    if (this.isShipQueueFull()) {
-      return false;
-    }
-
-    const amount = this.defenceAmount(defence.type);
-    if (amount === null) {
-      return false;
-    }
-
-    const totalCost = this.multiplyCost(defence.cost, amount);
-    if (!this.hasEnoughResources(totalCost)) {
-      return false;
-    }
-
-    if (!this.hasBuildingRequirements(defence.buildingRequirements, 1)) {
-      return false;
-    }
-
-    if (!this.hasTechRequirements(defence.techRequirements, 1)) {
-      return false;
-    }
-
-    if (this.wouldExceedBombDepotCapacity(defence.type, amount)) {
-      return false;
-    }
-
-    return true;
-  }
-
   protected shipBuildLabel(ship: Ship): string {
     if (this.isHeadShipQueueType(ship.type)) {
       return this.i18n.t('planetView.card.orderMore');
@@ -1609,53 +1503,32 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
     return this.i18n.t('planetView.card.build');
   }
 
-  protected shipBuildTitle(ship: Ship): string {
-    if (this.buildingLevel(BuildingType.SHIPYARD) <= 0) {
-      return this.i18n.t('planetView.card.buildingShipyardFirst');
-    }
-
-    if (this.isShipQueueFull()) {
-      return this.i18n.t('planetView.card.queueFullShipyard');
-    }
-
-    if (this.shipStartInFlightByType.has(ship.type)) {
-      return this.i18n.t('planetView.card.addingToQueue');
-    }
-
-    if (!this.canBuildShip(ship)) {
-      return this.i18n.t('planetView.card.requirementsOrResources');
-    }
-
-    return this.i18n.t('planetView.card.addShipOrderToQueue');
+  protected shipPreview(ship: Ship) {
+    return this.orderPreview(ship, this.shipAmount(ship.type), this.shipRequirementRows(ship), false);
   }
 
-  protected defenceBuildTitle(defence: Defence): string {
-    if (this.buildingLevel(BuildingType.SHIPYARD) <= 0) {
-      return this.i18n.t('planetView.card.buildingShipyardFirst');
-    }
-
-    if (this.isShipQueueFull()) {
-      return this.i18n.t('planetView.card.queueFullShipyard');
-    }
-
-    if (this.defenceStartInFlightByType.has(defence.type)) {
-      return this.i18n.t('planetView.card.addingToQueue');
-    }
-
+  protected defencePreview(defence: Defence) {
     const amount = this.defenceAmount(defence.type);
-    if (amount !== null && this.wouldExceedBombDepotCapacity(defence.type, amount)) {
-      return this.i18n.t('planetView.card.bombDepotCapacityReached');
-    }
+    return this.orderPreview(defence, amount, this.defenceRequirementRows(defence),
+      amount !== null && this.wouldExceedBombDepotCapacity(defence.type, amount));
+  }
 
-    if (!this.canBuildDefence(defence)) {
-      return this.i18n.t('planetView.card.requirementsOrResources');
-    }
+  private projectedShipyardPower = 0;
 
-    return this.i18n.t('planetView.card.addDefenceOrderToQueue');
+  private orderPreview(item: Ship | Defence, amount: number | null,
+    requirements: Array<{ label: string; isMet: boolean }>, exceedsDepot: boolean) {
+    const planet = this.planet;
+    return shipyardPreview(this.i18n, {
+      type: item.type, amount, unitCost: item.cost, requirements, exceedsDepot, power: this.projectedShipyardPower,
+      stock: { metal: this.metalDisplay, crystal: this.crystalDisplay, deuterium: this.deuteriumDisplay },
+      busy: this.isShipyardQueueInteractionDisabled(),
+      hasShipyard: !!planet && planet.info.ownerId !== null && this.buildingLevel(BuildingType.SHIPYARD) > 0,
+      full: this.isShipQueueFull(),
+    });
   }
 
   protected onBuildShip(ship: Ship): void {
-    if (!this.canBuildShip(ship)) {
+    if (!this.shipPreview(ship).enabled) {
       return;
     }
 
@@ -1724,7 +1597,7 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
   }
 
   protected onBuildDefence(defence: Defence): void {
-    if (!this.canBuildDefence(defence)) {
+    if (!this.defencePreview(defence).enabled) {
       return;
     }
 
@@ -1963,11 +1836,12 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
   }
 
   protected isBuildingQueueInteractionDisabled(): boolean {
-    return this.buildingQueueMutationInFlight;
+    return this.buildingQueueMutationInFlight || this.buildingStartInFlightByType.size > 0
+      || this.powerUpdateInFlightByType.size > 0;
   }
 
   protected isShipyardQueueInteractionDisabled(): boolean {
-    return this.shipyardQueueMutationInFlight;
+    return this.shipyardQueueMutationInFlight || this.shipStartInFlightByType.size > 0 || this.defenceStartInFlightByType.size > 0;
   }
 
   protected buildingQueueCancelTitle(row: BuildingQueueRowVm): string {
@@ -2005,7 +1879,7 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
   }
 
   protected onBuildingQueueDrop(event: CdkDragDrop<BuildingQueueRowVm[]>): void {
-    if (event.previousIndex === event.currentIndex || this.buildingQueueMutationInFlight) {
+    if (event.previousIndex === event.currentIndex || this.isBuildingQueueInteractionDisabled()) {
       return;
     }
 
@@ -2057,7 +1931,7 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
   }
 
   protected onCancelBuildingQueue(row: BuildingQueueRowVm): void {
-    if (this.buildingQueueMutationInFlight) {
+    if (this.isBuildingQueueInteractionDisabled()) {
       return;
     }
 
@@ -2105,7 +1979,7 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
   }
 
   protected onShipyardQueueDrop(event: CdkDragDrop<ShipyardQueueRowVm[]>): void {
-    if (event.previousIndex === event.currentIndex || this.shipyardQueueMutationInFlight) {
+    if (event.previousIndex === event.currentIndex || this.isShipyardQueueInteractionDisabled()) {
       return;
     }
 
@@ -2157,7 +2031,7 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
   }
 
   protected onCancelShipyardQueue(row: ShipyardQueueRowVm): void {
-    if (this.shipyardQueueMutationInFlight) {
+    if (this.isShipyardQueueInteractionDisabled()) {
       return;
     }
 
@@ -2255,6 +2129,11 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
     }
 
     return rows;
+  }
+
+  protected visibleParameterRows() {
+    const rows = this.planetaryParameterRows();
+    return this.showAllParameters ? rows : rows.filter(row => Math.round(row.value * 100) !== 100);
   }
 
   protected planetaryParameterRows(): Array<{ label: string; value: number }> {
@@ -2509,6 +2388,17 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
       });
   }
 
+  protected readonly attentionTone = attentionTone;
+  protected showAllParameters = false;
+
+  protected openAttention(label: string): void {
+    if (label === 'No active research role') {
+      void this.router.navigate(['/game/researches']);
+    } else {
+      this.setTab(planetAttentionTab(label));
+    }
+  }
+
   protected attentionLabels(): string[] {
     return this.currentPlanetAttentionLabels();
   }
@@ -2698,7 +2588,7 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
     if (rows.length === 0) {
       return [
         {
-          label: 'None',
+          label: this.i18n.t('buildings.requirements.none'),
           isMet: true,
           isPlaceholder: true,
         },
@@ -2848,6 +2738,7 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
 
     const sections: PlanetObjectDetailSection[] = [
       this.createDetailSection('Summary', summaryRows),
+      this.createDetailSection(this.i18n.t('buildings.preview.label', { name: building.type }), this.buildingPreview(building).rows),
       this.createDetailSection('Current state', stateRows),
       this.createDetailSection(
         this.buildingCostHeader(building),
@@ -3475,6 +3366,7 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
   }
 
   private updateResourceDisplays(): void {
+    this.previews.clear();
     if (!this.planet) {
       this.metalDisplay = null;
       this.crystalDisplay = null;
@@ -3533,6 +3425,9 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
     };
     this.energyTooltip = this.energyPenaltyTooltip(energy.available, energy.used);
 
+    // Idle drones join the shipyard only if the construction queue has no work.
+    this.projectedShipyardPower = this.currentBaseShipyardPower() +
+      (this.planet.objects.buildingQueue.length === 0 ? this.currentDroneProductionRouting().basePower : 0);
     this.powersDisplay = {
       industryPower: this.currentIndustryPower(),
       droneIndustryPower: this.currentDroneIndustryPower(),
@@ -3625,36 +3520,6 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
     };
   }
 
-  private hasBuildingRequirements(
-    requirements: BuildingRequirement[],
-    levelWeAreUpgradingTo: number,
-  ): boolean {
-    for (const requirement of requirements) {
-      const requiredLevel = Math.ceil(levelWeAreUpgradingTo * requirement.level);
-      const currentLevel = this.buildingLevel(requirement.building);
-      if (currentLevel < requiredLevel) {
-        return false;
-      }
-    }
-
-    return true;
-  }
-
-  private hasTechRequirements(
-    requirements: TechRequirement[],
-    levelWeAreUpgradingTo: number,
-  ): boolean {
-    for (const requirement of requirements) {
-      const requiredLevel = Math.ceil(levelWeAreUpgradingTo * requirement.level);
-      const currentLevel = this.techLevel(requirement.tech);
-      if (currentLevel < requiredLevel) {
-        return false;
-      }
-    }
-
-    return true;
-  }
-
   private techLevel(techType: TechnologyType): number {
     return this.techLevelsByType.get(techType) ?? 0;
   }
@@ -3694,19 +3559,6 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
       baseCost.metal * amount,
       baseCost.crystal * amount,
       baseCost.deuterium * amount,
-    );
-  }
-
-  private hasEnoughResources(cost: ResourcesPack): boolean {
-    if (!this.planet) {
-      return false;
-    }
-
-    const current = this.planet.objects.resources;
-    return (
-      current.metal >= cost.metal &&
-      current.crystal >= cost.crystal &&
-      current.deuterium >= cost.deuterium
     );
   }
 
@@ -4309,7 +4161,8 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
       labels.push('Empty shipyard queue');
     }
 
-    if (!planet.objects.currentResearchQueue && !planet.objects.researchHelperFor) {
+    if (!planet.objects.currentResearchQueue && !planet.objects.researchHelperFor
+      && this.buildingLevelForPlanet(planet, BuildingType.RESEARCH_LAB) > 0) {
       labels.push('No active research role');
     }
 
@@ -4404,7 +4257,8 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
       labels.push('Empty shipyard queue');
     }
 
-    if (!planet.objects.currentResearchQueue && !planet.objects.researchHelperFor) {
+    if (!planet.objects.currentResearchQueue && !planet.objects.researchHelperFor
+      && this.buildingLevelForPlanet(planet, BuildingType.RESEARCH_LAB) > 0) {
       labels.push('No active research role');
     }
 

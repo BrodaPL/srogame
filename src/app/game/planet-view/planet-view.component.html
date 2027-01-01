@@ -27,7 +27,7 @@
       <div class="planet-view__parameters">
         <h3 class="planet-view__section-title">{{ 'planetView.overview.parameters' | t }}</h3>
         <div class="planet-parameters-grid">
-          @for (row of planetaryParameterRows(); track row.label) {
+          @for (row of visibleParameterRows(); track row.label) {
             <div class="planet-parameters-grid__row">
               <span class="planet-parameters-grid__label">{{ row.label }}</span>
               <span
@@ -39,8 +39,14 @@
                 {{ formatPlanetaryParameterPercent(row.value) }}
               </span>
             </div>
+          } @empty {
+            <p class="overview-muted">{{ 'common.economy.standard' | t }}</p>
           }
         </div>
+        <button type="button" class="parameter-toggle" [attr.aria-expanded]="showAllParameters"
+          (click)="showAllParameters = !showAllParameters">
+          {{ (showAllParameters ? 'common.economy.onlyModifiers' : 'common.economy.allParameters') | t }}
+        </button>
         <div class="planet-parameters-grid planet-parameters-grid--footer">
           <div class="planet-parameters-grid__row">
             <span
@@ -48,6 +54,7 @@
               [appTooltip]="averagePlanetIndustryTooltip()"
             >
               {{ 'planetView.overview.averageIndustry' | t }}
+              <app-info-preview [label]="'planetView.overview.averageIndustry' | t" [text]="averagePlanetIndustryTooltip()" />
             </span>
             <span
               class="planet-parameters-grid__value planet-parameters-grid__value--neutral"
@@ -69,12 +76,10 @@
         @if (attentionLabels().length > 0) {
           <div class="planet-view__attention-list">
             @for (label of attentionLabels(); track label) {
-              <p
-                class="planet-view__attention-item"
-                [class.planet-view__attention-item--danger]="label === 'Energy insufficient'"
-              >
-                {{ attentionLabel(label) }}
-              </p>
+              <button type="button" class="planet-view__attention-item"
+                [attr.data-tone]="attentionTone(label)" (click)="openAttention(label)">
+                {{ attentionLabel(label) }} <span aria-hidden="true">→</span>
+              </button>
             }
           </div>
         } @else {
@@ -122,6 +127,7 @@
           </button>
           <span> | {{ planet.basicInfo.type }} | {{ 'planetView.overview.size' | t:{ used: usedPlanetSize(), total: planet.basicInfo.size } }}</span>
         </p>
+        <div class="planet-inline-actions">
         <button
           type="button"
           class="planet-view__trade-port-button"
@@ -131,6 +137,8 @@
         >
           {{ 'planetView.overview.tradePort' | t }}
         </button>
+        <app-info-preview [label]="'planetView.overview.tradePort' | t" [text]="tradePortTooltip()" />
+        </div>
       </div>
     </section>
 
@@ -160,6 +168,7 @@
         >
           {{ queueTabLabel() }}
         </button>
+        <app-info-preview [label]="queueTabLabel()" [text]="queueTabTitle()" />
       </div>
 
       <div class="planet-tabs__content">
@@ -269,15 +278,17 @@
                     </p>
                   }
                 </div>
-                <button
-                  type="button"
-                  class="planet-building-card__action"
-                  [disabled]="!canBuildBuilding(building)"
-                  [appTooltip]="buildingBuildTitle(building)"
-                  (click)="onBuildBuilding(building)"
-                >
-                  {{ buildingBuildLabel(building) }}
-                </button>
+                @let decision = buildingPreview(building);
+                <div class="planet-order">
+                  <span [class.ready]="decision.enabled">{{ decision.status }}</span>
+                  <app-info-preview [label]="'common.economy.preview' | t: { name: building.type }"
+                    [text]="decision.text" [context]="coordinatesLabel" />
+                  <button type="button" class="planet-building-card__action"
+                    [disabled]="!decision.enabled" [appTooltip]="decision.text"
+                    (click)="onBuildBuilding(building)">
+                    {{ buildingBuildLabel(building) }}
+                  </button>
+                </div>
                 @if (buildingStartError(building); as error) {
                   <p class="planet-building-card__power-error">{{ error }}</p>
                 }
@@ -392,15 +403,17 @@
                     </p>
                   }
                 </div>
-                <button
-                  type="button"
-                  class="planet-building-card__action"
-                  [disabled]="!canBuildBuilding(building)"
-                  [appTooltip]="buildingBuildTitle(building)"
-                  (click)="onBuildBuilding(building)"
-                >
-                  {{ buildingBuildLabel(building) }}
-                </button>
+                @let decision = buildingPreview(building);
+                <div class="planet-order">
+                  <span [class.ready]="decision.enabled">{{ decision.status }}</span>
+                  <app-info-preview [label]="'common.economy.preview' | t: { name: building.type }"
+                    [text]="decision.text" [context]="coordinatesLabel" />
+                  <button type="button" class="planet-building-card__action"
+                    [disabled]="!decision.enabled" [appTooltip]="decision.text"
+                    (click)="onBuildBuilding(building)">
+                    {{ buildingBuildLabel(building) }}
+                  </button>
+                </div>
                 @if (buildingStartError(building); as error) {
                   <p class="planet-building-card__power-error">{{ error }}</p>
                 }
@@ -424,6 +437,7 @@
                 >
                   <span class="planet-ships-status__label">{{ 'planetView.ships.undamaged' | t }}</span>
                   <strong class="planet-ships-status__value">{{ planetUndamagedShipsPercent() }}%</strong>
+                  <app-info-preview [label]="'planetView.ships.undamaged' | t" [text]="planetUndamagedShipsTooltip()" />
                 </article>
                 <article
                   class="planet-ships-status__card planet-ships-status__card--inline"
@@ -435,6 +449,7 @@
                 >
                   <span class="planet-ships-status__label">{{ 'planetView.ships.damaged' | t }}</span>
                   <strong class="planet-ships-status__value">{{ planetDamagedShipsPercent() }}%</strong>
+                  <app-info-preview [label]="'planetView.ships.damaged' | t" [text]="planetDamagedShipsTooltip()" />
                 </article>
               }
             </div>
@@ -551,15 +566,17 @@
                       [placeholder]="'planetView.card.amountPlaceholder' | t"
                     />
                   </label>
-                  <button
-                    type="button"
-                    class="planet-building-card__action"
-                    [disabled]="!canBuildShip(ship)"
-                    [appTooltip]="shipBuildTitle(ship)"
-                    (click)="onBuildShip(ship)"
-                  >
-                    {{ shipBuildLabel(ship) }}
-                  </button>
+                  @let decision = shipPreview(ship);
+                  <div class="planet-order">
+                    <span [class.ready]="decision.enabled">{{ decision.status }}</span>
+                    <app-info-preview [label]="'common.economy.preview' | t: { name: ship.type }"
+                      [text]="decision.text" [context]="coordinatesLabel" />
+                    <button type="button" class="planet-building-card__action"
+                      [disabled]="!decision.enabled" [appTooltip]="decision.text"
+                      (click)="onBuildShip(ship)">
+                      {{ shipBuildLabel(ship) }}
+                    </button>
+                  </div>
                 </div>
                 @if (shipStartError(ship); as error) {
                   <p class="planet-building-card__power-error">{{ error }}</p>
@@ -587,6 +604,7 @@
                 >
                   <span class="planet-ships-status__label">{{ 'planetView.defences.undamaged' | t }}</span>
                   <strong class="planet-ships-status__value">{{ planetUndamagedDefencesPercent() }}%</strong>
+                  <app-info-preview [label]="'planetView.defences.undamaged' | t" [text]="planetUndamagedDefencesTooltip()" />
                 </article>
 
                 <article
@@ -599,6 +617,7 @@
                 >
                   <span class="planet-ships-status__label">{{ 'planetView.defences.damaged' | t }}</span>
                   <strong class="planet-ships-status__value">{{ planetDamagedDefencesPercent() }}%</strong>
+                  <app-info-preview [label]="'planetView.defences.damaged' | t" [text]="planetDamagedDefencesTooltip()" />
                 </article>
               }
             </div>
@@ -725,15 +744,17 @@
                       [placeholder]="'planetView.card.amountPlaceholder' | t"
                     />
                   </label>
-                  <button
-                    type="button"
-                    class="planet-building-card__action"
-                    [disabled]="!canBuildDefence(defence)"
-                    [appTooltip]="defenceBuildTitle(defence)"
-                    (click)="onBuildDefence(defence)"
-                  >
-                    {{ defenceBuildLabel(defence) }}
-                  </button>
+                  @let decision = defencePreview(defence);
+                  <div class="planet-order">
+                    <span [class.ready]="decision.enabled">{{ decision.status }}</span>
+                    <app-info-preview [label]="'common.economy.preview' | t: { name: defence.type }"
+                      [text]="decision.text" [context]="coordinatesLabel" />
+                    <button type="button" class="planet-building-card__action"
+                      [disabled]="!decision.enabled" [appTooltip]="decision.text"
+                      (click)="onBuildDefence(defence)">
+                      {{ defenceBuildLabel(defence) }}
+                    </button>
+                  </div>
                 </div>
                 @if (defenceStartError(defence); as error) {
                   <p class="planet-building-card__power-error">{{ error }}</p>
@@ -978,9 +999,12 @@
                         <td>{{ queuedBuilding.buildingType }}</td>
                         <td>L{{ queuedBuilding.fromLevel }} -> L{{ queuedBuilding.toLevel }}</td>
                         <td>{{ queueStatusLabel(queuedBuilding.isHeadOfQueue) }}</td>
-                        <td>{{ queuedBuilding.investedIndustryPower }} / {{ queuedBuilding.baseTotalConstructionTime }}</td>
+                        <td>{{ queuedBuilding.investedIndustryPower }} / {{ queuedBuilding.baseTotalConstructionTime }}
+                        <progress class="queue-progress" aria-hidden="true" [value]="queuedBuilding.investedIndustryPower" [max]="queuedBuilding.baseTotalConstructionTime"></progress></td>
                         <td>{{ queuedBuilding.estimatedTurnsForCompletion ?? '--' }}</td>
                         <td>
+                          <app-info-preview [label]="'buildings.preview.cancel' | t: { name: queuedBuilding.buildingType }"
+                            [text]="buildingQueueCancelTitle(queuedBuilding)" />
                           <button
                             type="button"
                             class="queue-management__cancel-button"
@@ -1050,9 +1074,12 @@
                         <td>{{ shipyardQueueItemLabel(queueRow) }}</td>
                         <td>{{ queueRow.amountCompleted }}/{{ queueRow.amountTotal }}</td>
                         <td>{{ queueStatusLabel(queueRow.isHeadOfQueue) }}</td>
-                        <td>{{ queueRow.currentUnitInvestedShipyardPower }} / {{ queueRow.currentUnitBaseConstructionTime }}</td>
+                        <td>{{ queueRow.currentUnitInvestedShipyardPower }} / {{ queueRow.currentUnitBaseConstructionTime }}
+                        <progress class="queue-progress" aria-hidden="true" [value]="queueRow.currentUnitInvestedShipyardPower" [max]="queueRow.currentUnitBaseConstructionTime"></progress></td>
                         <td>{{ queueRow.estimatedTurnsForCompletion ?? '--' }}</td>
                         <td>
+                          <app-info-preview [label]="'buildings.preview.cancel' | t: { name: shipyardQueueItemLabel(queueRow) }"
+                            [text]="shipyardQueueCancelTitle(queueRow)" />
                           <button
                             type="button"
                             class="queue-management__cancel-button"
@@ -1172,6 +1199,8 @@
                   {{ 'planetView.trade.cost' | t:{ cost: tradePortOfferCostLabel(offer), modifier: tradePortOfferModifierLabel(offer) } }}
                 </p>
               </div>
+              <div class="planet-inline-actions">
+              <app-info-preview [label]="tradePortOfferButtonLabel(offer)" [text]="tradePortOfferActionTitle(offer)" />
               <button
                 type="button"
                 class="planet-view__trade-port-action"
@@ -1181,6 +1210,7 @@
               >
                 {{ tradePortOfferButtonLabel(offer) }}
               </button>
+              </div>
             </article>
           }
         </div>

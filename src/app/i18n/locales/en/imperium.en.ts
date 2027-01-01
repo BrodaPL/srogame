@@ -86,6 +86,8 @@ export const imperiumEn = {
       droneRepair: 'Drone rep'
     },
     queues: {
+      researching: '{{name}} L{{level}}',
+      helping: 'Helping · {{name}}',
       buildings: 'Buildings',
       shipyard: 'Shipyard',
       research: 'Research',

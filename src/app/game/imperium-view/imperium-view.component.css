@@ -1,7 +1,9 @@
 .imperium-view,
 :host {
   display: grid;
-  gap: 0.85rem;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 10px;
   align-content: start;
 }
 
@@ -44,137 +46,101 @@
   color: #f4f8ff;
 }
 
-.imperium-view__attention-grid,
-.imperium-view__planet-grid {
+
+.imperium-view { container: empire / inline-size; }
+.imperium-view .overview-card {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 14px;
+  border-radius: 12px;
+  background: linear-gradient(125deg,#18212c,#111923);
+}
+.imperium-view__section-head { flex-wrap: wrap; align-items: center; }
+.imperium-view__section-head h3 { font-size: 1.06rem; }
+.overview-stats { grid-template-columns: repeat(5, minmax(0,1fr)); gap: 7px; }
+.overview-stat { padding: 9px 11px; gap: 4px; align-content: space-between; }
+.overview-stat__label { font-size: .73rem; letter-spacing: .04em; }
+.overview-stat__value { font-size: 1.12rem; }
+.imperium-view__attention-list {
   display: grid;
-  gap: 0.7rem;
+  max-height: 230px;
+  overflow: auto;
+  gap: 6px;
 }
-
-.imperium-view__attention-grid {
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-}
-
-.imperium-view__attention-card,
-.imperium-view__planet-card,
-.imperium-view__ship-card {
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.035);
-}
-
-.imperium-view__attention-card,
-.imperium-view__planet-card {
-  padding: 0.7rem;
-}
-
 .imperium-view__attention-card {
   display: grid;
-  gap: 0.4rem;
+  grid-template-columns: minmax(140px, .28fr) minmax(0,1fr) 36px;
+  gap: 8px;
+  padding: 4px 5px 4px 12px;
+  align-items: center;
+  background: #101923;
+  border: 1px solid #ffffff12;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
 }
-
-.imperium-view__attention-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.55rem;
+.imperium-view a { text-decoration: none; }
+.imperium-view__attention-name { color: #e8f1f8; font-size: .85rem; font-weight: 700; }
+.imperium-view__attention-name small {
+  display: block; color: #abbed0; font: .76rem var(--font-mono), monospace;
 }
-
-.imperium-view__attention-head h4 {
-  margin: 0;
-  font-size: 0.88rem;
+.imperium-view__alerts { display: flex; flex-wrap: wrap; gap: 5px; }
+.imperium-view__alerts a {
+  font-size: .79rem; padding: 5px 8px;
+  color: #f3cb8b; background: #f8b65112; border: 1px solid #e8ac554a; border-radius: 6px;
 }
-
-.imperium-view__attention-planets {
-  display: grid;
-  gap: 0.24rem;
+.imperium-view__alerts [data-tone=danger] {
+  color: #ffaba7; background: #ff62531a; border-color: #ff625361;
 }
-
-.imperium-view__attention-link {
-  color: #dbe5f6;
-  font-size: 0.78rem;
-  font-family: var(--font-mono), serif;
-  text-decoration: none;
-  transition: color 0.18s ease, transform 0.18s ease;
+.imperium-view__alerts [data-tone=idle] {
+  color: #bed6e9; background: #6ea2c80b; border-color: #3b5063;
 }
-
-.imperium-view__attention-link:hover {
-  transform: translateX(2px);
-}
-
-.imperium-view__attention-link--low {
-  color: #dbe5f6;
-}
-
-.imperium-view__attention-link--medium {
-  color: #ffe082;
-}
-
-.imperium-view__attention-link--high {
-  color: #ffb86c;
-}
-
-.imperium-view__attention-link--critical {
-  color: #ff7d7d;
-}
-
+.imperium-view__alerts a:hover, .colony-queues:hover { border-color: var(--accent); }
+.imperium-view__attention-name:hover, .colony-header a:hover { color: var(--accent); }
 .imperium-view__planet-grid {
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-}
-
-.imperium-view__planet-card {
   display: grid;
-  gap: 0.55rem;
-  align-content: start;
+  gap: 10px;
+  align-items: start;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,440px),1fr));
 }
-
-.imperium-view__planet-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  color: #c7d3e6;
-  font-size: 0.74rem;
-  font-family: var(--font-mono), serif;
+.imperium-view__planet-card, .imperium-view__ship-card {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0,1fr);
+  border: 1px solid #ffffff17;
+  border-radius: 10px;
+  background: linear-gradient(115deg,#1d2c37,#121b25);
+  overflow-wrap: anywhere;
 }
-
-.imperium-view__planet-meta span {
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.03);
-  padding: 0.18rem 0.48rem;
+.imperium-view__planet-card { gap: 10px; padding: 8px 12px 12px; }
+.colony-header { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; align-items: center; }
+.colony-header a { color: #a4d5fb; font: .82rem var(--font-mono), monospace; }
+.colony-queues {
+  display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px;
+  border: 1px solid #384756; border-radius: 8px; padding: 10px;
+  background: #101923;
 }
-
-.imperium-view__planet-alerts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
+.colony-queues .imperium-view__queue-group { border: 0; align-content: start; padding: 0; gap: 5px; }
+.colony-details summary { color: #a4d5fb; cursor: pointer; font-size: .83rem; }
+.colony-details[open] summary { margin-bottom: 8px; }
+.imperium-view__planet-meta, .colony-income { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.imperium-view__planet-meta { margin-top: 6px; font-size: .8rem; }
+.colony-income { color: #c7d7e8; font-size: .82rem; }
+.colony-income b { color: #85dfb9; }
+.colony-income .deficit b { color: #ff9a94; }
+@container empire (max-width: 790px) {
+  .overview-stats { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .imperium-view__attention-card { grid-template-columns: minmax(0,1fr) 36px; gap: 4px; }
+  .imperium-view__alerts { grid-column: 1/-1; grid-row: 2; padding-bottom: 6px; }
+  .imperium-view__attention-name small { display: inline; }
 }
-
-.imperium-view__planet-alert {
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.04);
-  color: #dbe5f6;
-  padding: 0.16rem 0.48rem;
-  font-size: 0.72rem;
-  font-weight: 700;
-}
-
-.imperium-view__planet-alert.imperium-view__attention-link--medium {
-  border-color: rgba(255, 224, 130, 0.4);
-  background: rgba(255, 224, 130, 0.12);
-  color: #ffe082;
-}
-
-.imperium-view__planet-alert.imperium-view__attention-link--high {
-  border-color: rgba(255, 184, 108, 0.4);
-  background: rgba(255, 184, 108, 0.12);
-  color: #ffb86c;
-}
-
-.imperium-view__planet-alert.imperium-view__attention-link--critical {
-  border-color: rgba(255, 125, 125, 0.4);
-  background: rgba(255, 125, 125, 0.12);
-  color: #ff7d7d;
+@container empire (max-width: 510px) {
+  .imperium-view .overview-card { padding: 10px; }
+  .overview-stats { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .overview-stat { overflow-wrap: anywhere; }
+  .colony-queues { grid-template-columns: minmax(0,1fr); }
+  .colony-queues .imperium-view__queue-group { grid-template-columns: 90px minmax(0,1fr); }
+  .imperium-view__controls, .imperium-view__control, .imperium-view__control select { min-width: 0; max-width: 100%; }
 }
 
 .imperium-view__queue-group {
@@ -240,8 +206,12 @@
   gap: 0.35rem;
 }
 
+.imperium-view__planet-actions > :is(p,div) { grid-column: 1/-1; }
+
 .imperium-view__planet-actions {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) 36px;
+  align-items: center;
   gap: 0.45rem;
 }
 
@@ -250,7 +220,7 @@
 }
 
 .imperium-view__tooltip-wrapper .imperium-view__danger-button {
-  width: 100%;
+  max-width: 100%;
 }
 
 .imperium-view__action-hint,

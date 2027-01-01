@@ -123,9 +123,12 @@
                         <td>
                           {{ queueRow.currentUnitInvestedShipyardPower }} /
                           {{ queueRow.currentUnitBaseConstructionTime }}
+                        <progress class="queue-progress" aria-hidden="true" [value]="queueRow.currentUnitInvestedShipyardPower" [max]="queueRow.currentUnitBaseConstructionTime"></progress>
                         </td>
                         <td>{{ queueRow.estimatedTurnsForCompletion ?? '--' }}</td>
                         <td>
+                          <app-info-preview [label]="'buildings.preview.cancel' | t: { name: shipyardQueueItemLabel(queueRow) }"
+                            [text]="shipyardQueueCancelTitle(queueRow)" />
                           <button
                             type="button"
                             class="queue-management__cancel-button"
@@ -145,11 +148,7 @@
                 <p class="game-dashboard__build-error">{{ shipyardQueueActionError }}</p>
               }
             } @else {
-              <article class="planet-queue-card">
-                <h4 class="planet-view__section-title">{{ 'production.queue.emptyTitle' | t }}</h4>
-                <p class="overview-empty">{{ 'production.queue.emptyBody' | t }}</p>
-                <p class="overview-muted">{{ selectedPlanetDefenceSummary() }}</p>
-              </article>
+              <p class="queue-empty">{{ 'production.queue.emptyTitle' | t }}</p>
             }
           </section>
         </section>
@@ -164,13 +163,9 @@
                     : ('production.list.defencesTitle' | t)
                 }}
               </h3>
-              <p class="overview-muted">
-                {{
-                  currentMode() === 's'
-                    ? ('production.list.shipyardSubtitle' | t)
-                    : ('production.list.defencesSubtitle' | t)
-                }}
-              </p>
+              @if (currentMode() === 'd') {
+                <p class="overview-muted">{{ selectedPlanetDefenceSummary() }}</p>
+              }
             </div>
           </div>
 
@@ -179,7 +174,6 @@
               @for (ship of shipBlueprints; track ship.type; let isFirst = $first) {
                 <article
                   class="production-view__ship-row"
-                  [class.production-view__ship-row--unavailable]="shipHasUnmetRequirements(ship)"
                   [attr.data-tutorial-id]="isFirst ? 'production-primary-row' : null"
                 >
                   <button
@@ -231,7 +225,8 @@
                             [class.game-dashboard__cost-chip--deuterium]="cost.label === 'D'"
                             [class.game-dashboard__cost-chip--insufficient]="!cost.isEnough"
                           >
-                            {{ cost.label }} {{ cost.amount }}
+                            <img class="game-dashboard__cost-chip-icon" [src]="resourceCostIconPath(cost.label)" [alt]="costName(cost.label)" />
+                            {{ cost.amount }}
                           </span>
                         }
                       </div>
@@ -250,11 +245,10 @@
                             "
                             [class.game-dashboard__cost-chip--placeholder]="cost.isPlaceholder"
                           >
-                            <span class="sr-only">{{ cost.label }}</span>
                             <img
                               class="game-dashboard__cost-chip-icon"
                               [src]="resourceCostIconPath(cost.label)"
-                              [alt]="cost.label"
+                              [alt]="costName(cost.label)"
                             />
                             {{ cost.amount === null ? '--' : cost.amount }}
                           </span>
@@ -263,18 +257,9 @@
                     </div>
                   </div>
 
-                  <div class="production-view__ship-req">
-                    @if (unmetRequirementsLabel(ship); as unmetLabel) {
-                      <span
-                        class="game-dashboard__req-warning"
-                        [appTooltip]="unmetRequirementsTooltip(ship) ?? ''"
-                      >
-                        {{ unmetLabel }}
-                      </span>
-                    } @else {
-                      <span class="game-dashboard__req-ok">{{ 'production.list.ready' | t }}</span>
-                    }
-                  </div>
+                  @let decision = shipPreview(ship);
+                  <span class="build-status" [class.build-status--ready]="decision.enabled"
+                    [appTooltip]="decision.text">{{ decision.status }}</span>
 
                   <div class="production-view__ship-action">
                     <label class="production-view__amount-field">
@@ -284,16 +269,20 @@
                         min="1"
                         max="100000"
                         step="1"
+                        [attr.aria-label]="'common.economy.quantity' | t: { name: ship.type }"
+                        [disabled]="isShipyardQueueInteractionDisabled()"
                         [ngModel]="shipAmountInput(ship.type)"
                         (ngModelChange)="onShipAmountInput(ship.type, $event)"
                         [placeholder]="'production.list.amountPlaceholder' | t"
                       />
                     </label>
+                    <app-info-preview [label]="'common.economy.preview' | t: { name: ship.type }"
+                      [context]="selectedPlanetId" [text]="decision.text" />
                     <button
                       type="button"
                       class="game-dashboard__action-button"
-                      [disabled]="!canBuildShip(ship)"
-                      [appTooltip]="shipBuildTitle(ship)"
+                      [disabled]="!decision.enabled"
+                      [appTooltip]="decision.text"
                       (click)="onBuildShip(ship)"
                     >
                       {{ shipBuildLabel(ship) }}
@@ -307,12 +296,10 @@
             </div>
           } @else {
             <div class="production-view__ship-list">
-              @for (defence of defenceBlueprints; track defence.type) {
+              @for (defence of defenceBlueprints; track defence.type; let isFirst = $first) {
                 <article
                   class="production-view__ship-row"
-                  [class.production-view__ship-row--unavailable]="
-                    defenceHasUnmetRequirements(defence)
-                  "
+                  [attr.data-tutorial-id]="isFirst ? 'production-primary-row' : null"
                 >
                   <button
                     type="button"
@@ -350,14 +337,6 @@
                                 }
                         }}
                       </p>
-                    } @else {
-                      <p class="production-view__ship-meta">
-                        {{
-                          defence.canShootToOrbit
-                            ? ('production.list.canEngageOrbitTargets' | t)
-                            : ('production.list.atmosphereGuardOnly' | t)
-                        }}
-                      </p>
                     }
                     <div class="production-view__purpose-tags">
                       @if (defence.canShootToOrbit) {
@@ -391,7 +370,8 @@
                             [class.game-dashboard__cost-chip--deuterium]="cost.label === 'D'"
                             [class.game-dashboard__cost-chip--insufficient]="!cost.isEnough"
                           >
-                            {{ cost.label }} {{ cost.amount }}
+                            <img class="game-dashboard__cost-chip-icon" [src]="resourceCostIconPath(cost.label)" [alt]="costName(cost.label)" />
+                            {{ cost.amount }}
                           </span>
                         }
                       </div>
@@ -410,11 +390,10 @@
                             "
                             [class.game-dashboard__cost-chip--placeholder]="cost.isPlaceholder"
                           >
-                            <span class="sr-only">{{ cost.label }}</span>
                             <img
                               class="game-dashboard__cost-chip-icon"
                               [src]="resourceCostIconPath(cost.label)"
-                              [alt]="cost.label"
+                              [alt]="costName(cost.label)"
                             />
                             {{ cost.amount === null ? '--' : cost.amount }}
                           </span>
@@ -423,18 +402,9 @@
                     </div>
                   </div>
 
-                  <div class="production-view__ship-req">
-                    @if (unmetDefenceRequirementsLabel(defence); as unmetLabel) {
-                      <span
-                        class="game-dashboard__req-warning"
-                        [appTooltip]="unmetDefenceRequirementsTooltip(defence) ?? ''"
-                      >
-                        {{ unmetLabel }}
-                      </span>
-                    } @else {
-                      <span class="game-dashboard__req-ok">{{ 'production.list.ready' | t }}</span>
-                    }
-                  </div>
+                  @let decision = defencePreview(defence);
+                  <span class="build-status" [class.build-status--ready]="decision.enabled"
+                    [appTooltip]="decision.text">{{ decision.status }}</span>
 
                   <div class="production-view__ship-action">
                     <label class="production-view__amount-field">
@@ -444,25 +414,26 @@
                         min="1"
                         max="100000"
                         step="1"
+                        [attr.aria-label]="'common.economy.quantity' | t: { name: defence.type }"
+                        [disabled]="isShipyardQueueInteractionDisabled()"
                         [ngModel]="defenceAmountInput(defence.type)"
                         (ngModelChange)="onDefenceAmountInput(defence.type, $event)"
                         [placeholder]="'production.list.amountPlaceholder' | t"
                       />
                     </label>
+                    <app-info-preview [label]="'common.economy.preview' | t: { name: defence.type }"
+                      [context]="selectedPlanetId" [text]="decision.text" />
                     <button
                       type="button"
                       class="game-dashboard__action-button"
-                      [disabled]="!canBuildDefence(defence)"
-                      [appTooltip]="defenceBuildTitle(defence)"
+                      [disabled]="!decision.enabled"
+                      [appTooltip]="decision.text"
                       (click)="onBuildDefence(defence)"
                     >
                       {{ defenceBuildLabel(defence) }}
                     </button>
                     @if (defenceStartError(defence); as error) {
                       <p class="game-dashboard__build-error">{{ error }}</p>
-                    }
-                    @if (selectedPlanetHasDamagedDefences()) {
-                      <p class="overview-muted">{{ selectedPlanetDefenceSummary() }}</p>
                     }
                   </div>
                 </article>
@@ -473,42 +444,8 @@
       </div>
 
       <aside class="overview-card game-dashboard__rail" data-tutorial-id="production-planet-rail">
-        <div class="game-dashboard__section-head">
-          <div>
-            <h3>{{ 'production.sidebar.title' | t }}</h3>
-            <p class="overview-muted">{{ 'production.sidebar.subtitle' | t }}</p>
-          </div>
-        </div>
-
-        <div class="game-dashboard__rail-list">
-          @for (ownedPlanet of ownedPlanets; track trackPlanet($index, ownedPlanet)) {
-            <div
-              class="game-dashboard__planet-option"
-              [class.game-dashboard__planet-option--selected]="isSelectedPlanet(ownedPlanet)"
-              (click)="selectPlanet(ownedPlanet)"
-            >
-              <div class="game-dashboard__planet-select-row">
-                <span
-                  class="game-dashboard__planet-radio"
-                  [class.game-dashboard__planet-radio--selected]="isSelectedPlanet(ownedPlanet)"
-                ></span>
-                <span class="game-dashboard__planet-select-label">
-                  {{
-                    isSelectedPlanet(ownedPlanet)
-                      ? ('production.sidebar.selected' | t)
-                      : ('production.sidebar.select' | t)
-                  }}
-                </span>
-              </div>
-
-              <app-mini-planet-preview
-                [planet]="ownedPlanet"
-                [showDefaultActions]="false"
-                [isSelected]="isSelectedPlanet(ownedPlanet)"
-              ></app-mini-planet-preview>
-            </div>
-          }
-        </div>
+        <app-planet-picker [ownedPlanets]="ownedPlanets" [selected]="planet"
+          [disabled]="isShipyardQueueInteractionDisabled()" (choose)="selectPlanet($event)" />
       </aside>
     </div>
   } @else {

@@ -1,8 +1,17 @@
 # UI 1.5 — audyt i plan zmian
 
-**1 stycznia 2027 r. · Etapy 0 i 1 · Budynki gotowe do oceny**
+**1 stycznia 2027 r. · Etap 2 · Gospodarka i kolonie gotowe do oceny**
 
 Po wejściu do znanego widoku gracz ma od razu widzieć, na której planecie działa, co może zrobić i jak sprawdzić konsekwencje rozkazu. Pierwszą próbą jest rozbudowa kopalni w Budynkach.
+
+### Wynik etapu 2
+
+- Produkcja i Obrona korzystają z wyboru planety znanego z Budynków. Wpisanie liczby sztuk aktualizuje koszt partii i dostępność rozkazu. Podgląd uwzględnia m.in. wymagania, miejsce w magazynie bomb i czas samej produkcji przy obecnej mocy. Rozkazy oczekujące wcześniej w kolejce mają osobne ETA.
+- W Badaniach zasoby pochodzą z planety głównego laboratorium. ETA zależy od mocy wybranych laboratoriów i postępu. Przy braku wyboru gra nie zakłada zerowych zasobów. Pomocników można zmieniać również w trakcie badania.
+- Planeta pokazuje domyślnie modyfikatory różne od wyświetlanego 100%. Pełny zestaw można rozwinąć. Ostrzeżenia prowadzą do odpowiednich zakładek lub do Badań. Wspólne podglądy obejmują budowle, statki i obronę. Dla handlu i zarządzania kolejkami są osobne przyciski informacji.
+- Imperium grupuje ostrzeżenia według kolonii. Pilne problemy i wolne kolejki mają różne oznaczenia. Karta prowadzi bezpośrednio do kolejek. Szczegóły, akcje i potwierdzenie porzucenia planety znajdują się w rozwijanej sekcji.
+- Przy 1366 px odległość filtrów planet od góry w Imperium zmalała z 803 do 499 px, a pierwszego wiersza w Produkcji z 556 do 421 px. Sprawdzono szerokości 360–1920 px, PL i EN oraz emulację dotyku 390 × 844. Szerokie tabele kolejek na Planecie przewijają się lokalnie. Brakuje próby na fizycznym telefonie.
+- Porównanie lokalne w `tmp/ui15-2/porownanie.html` zawiera 45 zrzutów pięciu widoków oraz przykłady z czterema planetami, pomocnikami i dotykiem. Po ocenie tego etapu kolejnym obszarem jest flota.
 
 ### Wynik pierwszej iteracji
 
@@ -10,7 +19,7 @@ Po wejściu do znanego widoku gracz ma od razu widzieć, na której planecie dzi
 - W Chrome przy szerokości 1366 px panel zasobów w Budynkach zmalał ze 180 do 123 px. Przed zmianą wiersz zachodził na panel planet o 85 px. Po zmianie oba panele rozdziela 12 px. Zachowano rezerwę po prawej. Zrzuty przedstawiają różne losowe planety przy tych samych ustawieniach startowych.
 - Wydobycie kryształu na starcie po uwzględnieniu energii wynosiło 6,5. Serwer przyznaje 6 całych jednostek. Pasek pokazuje przyrost, który zmieści się w magazynie, a ⓘ również produkcję. W Imperium przyrost sumowany jest po ograniczeniu go osobno na każdej planecie.
 - Sprawdzono szerokości od 360 do 1920 px, PL i EN, klawiaturę, emulowany dotyk 390 × 844, grę z czterema planetami, dwuklik, odmowę serwera, ponowienie, pełną kolejkę i anulowanie. Próba dotykowa odbyła się w Chrome na komputerze. Pozostaje weryfikacja na fizycznym telefonie w obu trybach przeglądarki.
-- Lokalny zestaw porównawczy jest w `tmp/ui15/porownanie.html`. Materiały w `tmp/` nie są częścią repozytorium. Po ocenie Budynków kolejny etap obejmuje Produkcję, Obronę, Badania, Planetę i Imperium. Tamte widoki otrzymały na razie zmiany wspólne i korekty danych do paska.
+- Lokalny zestaw porównawczy jest w `tmp/ui15/porownanie.html`. Materiały w `tmp/` nie są częścią repozytorium.
 
 ## 1. Uzgodniony zakres
 

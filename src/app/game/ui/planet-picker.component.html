@@ -1,0 +1,19 @@
+<h3>{{ 'buildings.sidebar.title' | t }} <span>{{ ownedPlanets.length }}</span></h3>
+<button type="button" class="planet-picker" [attr.aria-expanded]="planetListOpen"
+  aria-controls="colony-list" (click)="planetListOpen = !planetListOpen">
+  {{ selected.basicInfo.name }} ({{ planetId(selected) }}) <span>{{ planetListOpen ? '▴' : '▾' }}</span>
+</button>
+<div id="colony-list" class="game-dashboard__rail-list" [class.is-open]="planetListOpen">
+  @for (ownedPlanet of ownedPlanets; track planetId(ownedPlanet)) {
+    <div class="planet-option" [class.is-selected]="ownedPlanet === selected">
+      <button type="button" class="planet-select" [disabled]="disabled"
+        [attr.aria-pressed]="ownedPlanet === selected"
+        (click)="planetListOpen = false; choose.emit(ownedPlanet)">
+        {{ (ownedPlanet === selected ? 'buildings.sidebar.selected' : 'buildings.sidebar.select') | t }}
+        · {{ planetId(ownedPlanet) }}
+      </button>
+      <app-mini-planet-preview [planet]="ownedPlanet" [showDefaultActions]="false"
+        [compact]="true" [isSelected]="ownedPlanet === selected" />
+    </div>
+  }
+</div>

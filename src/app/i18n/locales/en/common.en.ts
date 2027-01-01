@@ -1,4 +1,19 @@
 export const commonEn = {
+  economy: {
+    preview: 'Preview · {{name}}',
+    quantity: 'Quantity · {{name}}',
+    enterAmount: 'Enter quantity',
+    productionTime: 'Batch production time (turns)',
+    depot: 'Bomb depot · {{current}}/{{capacity}} · queued {{queued}}',
+    selectLab: 'Select a main lab',
+    noFreeLab: 'No free labs',
+    labBusy: 'Lab busy',
+    researchPreview: 'Research cost and duration',
+    planetActions: 'Planet details and actions',
+    standard: 'All modifiers are at 100%.',
+    onlyModifiers: 'Show differences only',
+    allParameters: 'Show all parameters',
+  },
   resources: {
     stored: 'Added to storage',
     metal: 'Metal', crystal: 'Crystal', deuterium: 'Deuterium', energy: 'Energy', powers: 'Power',

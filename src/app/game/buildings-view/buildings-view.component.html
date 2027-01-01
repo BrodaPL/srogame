@@ -109,6 +109,7 @@
                       <td>
                         {{ queueRow.investedIndustryPower }} /
                         {{ queueRow.baseTotalConstructionTime }}
+                        <progress class="queue-progress" aria-hidden="true" [value]="queueRow.investedIndustryPower" [max]="queueRow.baseTotalConstructionTime"></progress>
                       </td>
                       <td>{{ queueRow.estimatedTurnsForCompletion ?? '--' }}</td>
                       <td>
@@ -197,18 +198,18 @@
                   }
                 </div>
 
-                @let blocker = buildingBlocker(building);
-                @let preview = buildingPreview(building).text;
+                @let decision = buildingPreview(building);
+                @let preview = decision.text;
                 @let queued = isBuildingQueued(building.type);
-                <span class="build-status" [class.build-status--ready]="!blocker"
+                <span class="build-status" [class.build-status--ready]="decision.enabled"
                   [class.build-status--paid]="queued" [appTooltip]="preview">
-                  {{ queued ? ('buildings.preview.paid' | t) : (blocker ?? ('buildings.preview.available' | t)) }}
+                  {{ queued ? ('buildings.preview.paid' | t) : decision.status }}
                 </span>
                 <div class="buildings-view__building-action">
                   <app-info-preview [label]="'buildings.preview.label' | t: { name: building.type }"
                     [text]="preview" [context]="selectedPlanetId" />
                   <button type="button" class="game-dashboard__action-button"
-                    [disabled]="blocker !== null" [appTooltip]="preview"
+                    [disabled]="!decision.enabled" [appTooltip]="preview"
                     (click)="onBuildBuilding(building)">
                     {{ buildingBuildLabel(building) }}
                   </button>
@@ -223,25 +224,8 @@
       </div>
 
       <aside class="overview-card game-dashboard__rail" data-tutorial-id="buildings-planet-rail">
-        <h3>{{ 'buildings.sidebar.title' | t }} <span>{{ ownedPlanets.length }}</span></h3>
-        <button type="button" class="planet-picker" [attr.aria-expanded]="planetListOpen"
-          aria-controls="building-planets" (click)="planetListOpen = !planetListOpen">
-          {{ selectedPlanetLabel() }} <span>{{ planetListOpen ? '▴' : '▾' }}</span>
-        </button>
-        <div id="building-planets" class="game-dashboard__rail-list" [class.is-open]="planetListOpen">
-          @for (ownedPlanet of ownedPlanets; track planetId(ownedPlanet)) {
-            <div class="planet-option" [class.is-selected]="isSelectedPlanet(ownedPlanet)">
-              <button type="button" class="planet-select" [disabled]="isBuildingQueueInteractionDisabled()"
-                [attr.aria-pressed]="isSelectedPlanet(ownedPlanet)"
-                (click)="selectPlanet(ownedPlanet)">
-                {{ (isSelectedPlanet(ownedPlanet) ? 'buildings.sidebar.selected' : 'buildings.sidebar.select') | t }}
-                · {{ planetId(ownedPlanet) }}
-              </button>
-              <app-mini-planet-preview [planet]="ownedPlanet" [showDefaultActions]="false"
-                [compact]="true" [isSelected]="isSelectedPlanet(ownedPlanet)" />
-            </div>
-          }
-        </div>
+        <app-planet-picker [ownedPlanets]="ownedPlanets" [selected]="planet"
+          [disabled]="isBuildingQueueInteractionDisabled()" (choose)="selectPlanet($event)" />
       </aside>
     </div>
 

@@ -1,34 +1,34 @@
 export const imperiumPl = {
   loading: {
     title: 'Wczytywanie imperium',
-    body: 'Planety i statystyki imperium sa agregowane.'
+    body: 'Planety i statystyki imperium są agregowane.'
   },
   unavailable: {
-    title: 'Imperium niedostepne'
+    title: 'Imperium niedostępne'
   },
   summary: {
     viewName: 'Podsumowanie imperium: {{playerName}}',
     title: 'Suma imperium',
-    subtitle: 'Najwazniejsze liczby dla planet, statkow i aktywnych kolejek.',
+    subtitle: 'Najważniejsze liczby dla planet, statków i aktywnych kolejek.',
     ownedPlanets: 'Posiadane planety',
-    totalShips: 'Lacznie statkow',
-    buildingQueuesActive: 'Aktywne kolejki budynkow',
+    totalShips: 'Łącznie statków',
+    buildingQueuesActive: 'Aktywne kolejki budynków',
     shipyardQueuesActive: 'Aktywne kolejki stoczni',
     researchRolesActive: 'Aktywne role badawcze'
   },
   attention: {
     title: 'Wymaga uwagi',
-    subtitle: 'Planety bez pracy, z brakiem energii albo obnizona moca.',
-    none: 'Brak ostrzezen w tej chwili.',
+    subtitle: 'Planety bez pracy, z brakiem energii albo obniżoną mocą.',
+    none: 'Brak ostrzeżeń w tej chwili.',
     labels: {
       energyDeficit: 'Brak energii',
-      energyReduction: 'Obnizenie energii',
-      idleBuildingQueue: 'Pusta kolejka budynkow',
+      energyReduction: 'Obniżenie energii',
+      idleBuildingQueue: 'Pusta kolejka budynków',
       idleShipyardQueue: 'Pusta kolejka stoczni',
-      idleResearchRole: 'Brak aktywnej roli badawczej',
-      limitedIndustryPower: 'Obnizona moc przemyslu',
-      limitedShipyardPower: 'Obnizona moc stoczni',
-      limitedResearchPower: 'Obnizona moc badan',
+      idleResearchRole: 'Wolne laboratorium',
+      limitedIndustryPower: 'Obniżona moc przemysłu',
+      limitedShipyardPower: 'Obniżona moc stoczni',
+      limitedResearchPower: 'Obniżona moc badań',
       damagedShipsPresent: 'Uszkodzone statki',
       damagedShipsNoRepair: 'Uszkodzone statki bez naprawy',
       damagedBuildingsPresent: 'Uszkodzone budynki',
@@ -38,33 +38,33 @@ export const imperiumPl = {
       damagedGroundNoRepair: 'Uszkodzone struktury bez naprawy'
     },
     descriptions: {
-      energyDeficit: 'Zuzycie energii przekracza dostepna produkcje.',
-      energyReduction: 'Co najmniej jeden budynek dziala ponizej maksymalnego poboru mocy.',
+      energyDeficit: 'Zużycie energii przekracza dostępną produkcję.',
+      energyReduction: 'Co najmniej jeden budynek działa poniżej maksymalnego poboru mocy.',
       idleBuildingQueue: 'Brak aktualnie zaplanowanej budowy.',
-      idleShipyardQueue: 'Brak statkow w kolejce produkcji.',
-      idleResearchRole: 'Planeta nie prowadzi badan ani nie pomaga innemu laboratorium.',
-      limitedIndustryPower: 'Alokacja mocy Robotyki lub Nanitow jest ponizej wybranego maksimum.',
-      limitedShipyardPower: 'Alokacja mocy Stoczni lub Nanitow jest ponizej wybranego maksimum.',
-      limitedResearchPower: 'Alokacja mocy Laboratorium badawczego jest ponizej wybranego maksimum.',
-      damagedShipsPresent: 'Stacjonujace albo bezczynne floty orbitalne nad tymi planetami maja uszkodzenia kadluba.',
-      damagedShipsNoRepair: 'Sa uszkodzone statki, ale ta lokalizacja nie ma obecnie zdolnosci naprawy.',
-      damagedBuildingsPresent: 'Infrastruktura planety jest uszkodzona i dziala ponizej pelnej wydajnosci.',
-      damagedDefencesPresent: 'Obrona planetarna przetrwala walke, ale nadal wymaga napraw.',
-      damagedGroundNoRepair: 'Budynki albo obrona sa uszkodzone, ale lokalizacja nie ma skutecznej naprawy przemyslowej ani dronow.'
+      idleShipyardQueue: 'Brak statków w kolejce produkcji.',
+      idleResearchRole: 'Planeta nie prowadzi badań ani nie pomaga innemu laboratorium.',
+      limitedIndustryPower: 'Alokacja mocy Robotyki lub Nanitów jest poniżej wybranego maksimum.',
+      limitedShipyardPower: 'Alokacja mocy Stoczni lub Nanitów jest poniżej wybranego maksimum.',
+      limitedResearchPower: 'Alokacja mocy Laboratorium badawczego jest poniżej wybranego maksimum.',
+      damagedShipsPresent: 'Stacjonujące albo bezczynne floty orbitalne nad tymi planetami mają uszkodzenia kadłuba.',
+      damagedShipsNoRepair: 'Są uszkodzone statki, ale ta lokalizacja nie ma obecnie zdolności naprawy.',
+      damagedBuildingsPresent: 'Infrastruktura planety jest uszkodzona i działa poniżej pełnej wydajności.',
+      damagedDefencesPresent: 'Obrona planetarna przetrwała walkę, ale nadal wymaga napraw.',
+      damagedGroundNoRepair: 'Budynki albo obrona są uszkodzone, ale lokalizacja nie ma skutecznej naprawy przemysłowej ani dronów.'
     }
   },
   planets: {
     title: 'Posiadane planety',
-    subtitle: 'Kompaktowe karty planet z kolejkami i lokalna produkcja.',
+    subtitle: 'Kompaktowe karty planet z kolejkami i lokalną produkcja.',
     sort: 'Sortuj',
     filter: 'Filtr',
-    noMatches: 'Zadna planeta nie pasuje do aktualnego filtra.',
+    noMatches: 'Żadna planeta nie pasuje do aktualnego filtra.',
     sortOptions: {
-      coordinates: 'Wspolrzedne',
+      coordinates: 'Współrzędne',
       name: 'Nazwa',
-      metalIncome: 'Przychod metalu',
-      totalIncome: 'Laczny przychod',
-      industryPower: 'Moc przemyslu'
+      metalIncome: 'Przychód metalu',
+      totalIncome: 'Łączny przychód',
+      industryPower: 'Moc przemysłu'
     },
     filterOptions: {
       all: 'Wszystkie planety',
@@ -81,47 +81,49 @@ export const imperiumPl = {
       drone: 'D',
       shipyard: 'S',
       research: 'B',
-      shipRepair: 'Nap. statkow',
+      shipRepair: 'Nap. statków',
       industryRepair: 'Nap. przem.',
-      droneRepair: 'Nap. dronow'
+      droneRepair: 'Nap. dronów'
     },
     queues: {
+      researching: '{{name}} L{{level}}',
+      helping: 'Wsparcie · {{name}}',
       buildings: 'Budynki',
       shipyard: 'Stocznia',
       research: 'Badania',
-      idle: 'Bezczynne'
+      idle: 'Wolne'
     },
     actions: {
       title: 'Akcja planety',
-      abandon: 'Porzuc planete',
+      abandon: 'Porzuć planetę',
       abandoning: 'Porzucanie...',
-      keep: 'Zachowaj planete',
-      confirm: 'Potwierdz: utrac planete, anuluj kolejki, zostaw zasoby'
+      keep: 'Zachowaj planetę',
+      confirm: 'Potwierdź: utrać planetę, anuluj kolejki, zostaw zasoby'
     },
     abandon: {
-      tooltip: 'Zmien te planete w pasywny neutralny swiat.',
-      blocked: 'Nie mozna porzucic ostatniej posiadanej planety.',
-      hint: 'Kolejki i badania zostana anulowane. Zasoby, statki i obrona pozostana na miejscu.',
-      confirmBody: 'Ta planeta opusci twoje imperium, dostanie nowego neutralnego wlasciciela i stanie sie wobec ciebie PASYWNA.',
-      confirmIntel: 'Aktywne floty pozostana przy obecnych wlascicielach. Zachowasz dane wywiadowcze i mozesz pozniej skolonizowac ten swiat Kolonizatorem.'
+      tooltip: 'Zmień tę planetę w pasywny neutralny świat.',
+      blocked: 'Nie można porzucić ostatniej posiadanej planety.',
+      hint: 'Kolejki i badania zostaną anulowane. Zasoby, statki i obrona pozostaną na miejscu.',
+      confirmBody: 'Ta planeta opuści twoje imperium, dostanie nowego neutralnego właściciela i stanie się wobec ciebie PASYWNA.',
+      confirmIntel: 'Aktywne floty pozostaną przy obecnych właścicielach. Zachowasz dane wywiadowcze i mozesz później skolonizować ten świat Kolonizatorem.'
     }
   },
   fleetTotals: {
     title: 'Suma flot',
-    subtitle: 'Laczna liczba posiadanych statkow wedlug typu na wszystkich planetach.'
+    subtitle: 'Łączna liczba posiadanych statków według typu na wszystkich planetach.'
   },
   buildingStats: {
-    title: 'Statystyki budynkow',
-    subtitle: 'Srednie, minimalne i maksymalne poziomy wszystkich typow budynkow, wlacznie z zerami.',
+    title: 'Statystyki budynków',
+    subtitle: 'Średnie, minimalne i maksymalne poziomy wszystkich typow budynków, włącznie z zerami.',
     building: 'Budynek',
-    average: 'Srednio',
+    average: 'Średnio',
     min: 'Min',
     max: 'Maks'
   },
   errors: {
     noSession: 'Nie znaleziono sesji gracza.',
-    load: 'Nie udalo sie wczytac posiadanych planet.',
-    abandon: 'Nie udalo sie porzucic planety.'
+    load: 'Nie udało się wczytać posiadanych planet.',
+    abandon: 'Nie udało się porzucić planety.'
   },
   energyTooltip: 'Srednia kara energii: {{penalty}}%.'
 } as const;

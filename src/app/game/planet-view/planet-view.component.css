@@ -1,5 +1,8 @@
+:host { display: grid; min-width: 0; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 .planet-view {
   display: grid;
+  container: planet / inline-size;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.85rem;
 }
 
@@ -19,9 +22,9 @@
 .planet-view__parameters,
 .planet-view__attention,
 .planet-view__hero {
-  border-radius: 16px;
+  border-radius: 12px;
   border: 1px solid var(--line);
-  background: rgba(12, 16, 22, 0.85);
+  background: linear-gradient(125deg, #18212c, #111923);
   padding: 0.75rem;
 }
 
@@ -44,7 +47,7 @@
   flex-direction: column;
   justify-self: start;
   width: 100%;
-  max-width: 460px;
+  min-width: 0;
   padding: 0.62rem;
 }
 
@@ -66,6 +69,11 @@
 }
 
 .planet-view__attention-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+  cursor: pointer;
   padding: 0.46rem 0.58rem;
   border-radius: 10px;
   border: 1px solid rgba(255, 214, 102, 0.22);
@@ -74,7 +82,13 @@
   font-size: 0.79rem;
 }
 
-.planet-view__attention-item--danger {
+.planet-view__attention-item[data-tone=idle] {
+  border-color: #3b5063;
+  color: #bed6e9;
+  background: #6ea2c80b;
+}
+.planet-view__attention-item:hover { border-color: var(--accent); }
+.planet-view__attention-item[data-tone=danger] {
   border-color: rgba(255, 118, 118, 0.34);
   background: rgba(255, 118, 118, 0.12);
   color: #ff9d9d;
@@ -97,7 +111,7 @@
 
 .planet-parameters-grid__row {
   display: grid;
-  grid-template-columns: max-content max-content;
+  grid-template-columns: minmax(0, 1fr) auto;
   justify-content: start;
   align-items: baseline;
   column-gap: 0.32rem;
@@ -150,7 +164,9 @@
 }
 
 .planet-view__planet-image {
-  width: min(280px, 100%);
+  width: min(112px, 100%);
+  border-radius: 50%;
+  mix-blend-mode: screen;
   height: auto;
   object-fit: contain;
   justify-self: center;
@@ -225,7 +241,7 @@
   display: grid;
   gap: 0.65rem;
   padding: 0.75rem;
-  border-radius: 16px;
+  border-radius: 12px;
   border: 1px solid var(--line);
   background: rgba(12, 16, 22, 0.88);
 }
@@ -237,7 +253,7 @@
 }
 
 .planet-tabs__tab {
-  border-radius: 999px;
+  border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.04);
   color: #eeeeee;
@@ -425,7 +441,7 @@
   display: grid;
   gap: 0.55rem;
   padding: 0.75rem 0.8rem;
-  border-radius: 16px;
+  border-radius: 12px;
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.03);
 }
@@ -629,26 +645,86 @@
   cursor: not-allowed;
 }
 
-@media (max-width: 1100px) {
-  .planet-view__overview {
-    grid-template-columns: 1fr;
-  }
-
-  .planet-view__parameters {
-    max-width: none;
-  }
+.parameter-toggle {
+  background: none;
+  border: 0;
+  color: #94d6ef;
+  text-align: left;
+  cursor: pointer;
+  padding: 8px 0;
+  font-size: .82rem;
 }
-
-@media (max-width: 640px) {
-  .planet-view__hero-image-row {
-    grid-template-columns: 1fr;
+.parameter-toggle:hover { text-decoration: underline; }
+.planet-tabs, .planet-tabs__content, .planet-building-list, .planet-queues-grid, .planet-queue-card {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.planet-tabs__header { align-items: center; }
+.planet-inline-actions { display: flex; align-items: center; }
+.planet-building-card {
+  grid-template-columns: 108px minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) 148px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border-radius: 10px;
+  background: linear-gradient(115deg,#1d2732,#121b25);
+}
+.planet-building-card--unavailable { opacity: 1; }
+.planet-building-card__image-button, .planet-building-card__image {
+  width: 100%; height: auto; aspect-ratio: 1;
+}
+.planet-building-card__image--empty { opacity: .8; }
+.planet-building-card__title { font-size: .94rem; }
+.planet-building-card__meta { line-height: 1.5; }
+.planet-building-card__power-management { flex-wrap: wrap; }
+.planet-building-card__power-select { max-width: 100%; min-height: 30px; }
+.planet-building-card__power-error { grid-column: 1/-1; }
+.planet-building-card__cost-icon { width: 24px; height: 24px; }
+.planet-building-card__action-stack { gap: 8px; min-width: 0; }
+.planet-building-card__amount, .planet-building-card__amount-input { width: 100%; min-width: 0; }
+.planet-order {
+  display: grid; width: 100%; gap: 4px; align-items: center;
+  grid-template-columns: 36px minmax(0, 1fr);
+}
+.planet-order > span { grid-column: 1/-1; font-size: .8rem; color: #ffba97; text-align: right; }
+.planet-order > .ready { color: #83dcb1; }
+.planet-building-card__action {
+  border-radius: 8px; padding: 7px; min-height: 36px; min-width: 0;
+  border-color: #efb3579e; color: #ffcf84;
+  background: linear-gradient(120deg, #efb35726, #efb3570a);
+}
+.planet-building-card__action:disabled {
+  color: #9cabbc; opacity: 1; background: #ffffff04; border-color: #ffffff14;
+}
+.planet-queue-card td:last-child { white-space: nowrap; }
+@container planet (max-width: 890px) {
+  .planet-view__overview { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .planet-view__attention { grid-row: 2; grid-column: 1/-1; }
+  .planet-view__attention-list { grid-template-columns: repeat(auto-fit,minmax(210px,1fr)); }
+  .planet-building-card {
+    grid-template-columns: 84px minmax(0, 1fr) minmax(0, .9fr) 144px;
   }
-
-  .planet-view__switch-button {
-    width: 100%;
-    min-height: 2.9rem;
+  .planet-building-card__requirements { grid-column: 2/4; grid-row: 2; }
+  .planet-building-card__action-stack, .planet-building-card > .planet-order { grid-column: 4; grid-row: 1/3; }
+  .planet-ships-status__header--inline { flex-wrap: wrap; }
+}
+@container planet (max-width: 660px) {
+  .planet-view__overview { grid-template-columns: minmax(0,1fr); gap: 8px; }
+  .planet-view__hero { grid-row: 1; }
+  .planet-view__planet-image { width: 86px; }
+  .planet-tabs { padding: 8px; }
+  .planet-tabs__tab { padding: 8px; }
+  .planet-building-card {
+    grid-template-columns: 72px minmax(0,1fr);
+    justify-items: stretch;
   }
-
+  .planet-building-card__main { grid-column: 2; }
+  .planet-building-card__cost { grid-column: 1/-1; display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; }
+  .planet-building-card__section-title { width: 100%; }
+  .planet-building-card__requirements { grid-row: auto; grid-column: 1/-1; }
+  .planet-building-card__action-stack, .planet-building-card > .planet-order { grid-column: 1/-1; grid-row: auto; }
+  .planet-building-card__amount { display: flex; justify-content: space-between; align-items: center; }
+  .planet-order { grid-template-columns: minmax(0, 1fr) 36px minmax(92px, .7fr); }
+  .planet-order > span { grid-column: auto; text-align: left; }
   .planet-view__trade-port-card {
     grid-template-columns: 1fr;
   }
