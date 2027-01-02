@@ -137,3 +137,27 @@
   .build-status { grid-column: 1/3; }
   .production-view__ship-action { grid-row: 3; }
 }
+
+.production-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding-bottom: 4px;
+}
+.production-controls label {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 130px;
+  min-width: 0;
+  color: #b7cde0;
+  font-size: .8rem;
+}
+.production-controls select {
+  color-scheme: dark;
+  color: #e6edf5;
+  background: #101923;
+  border: 1px solid #405669;
+  border-radius: 7px;
+  width: 100%;
+  padding: 7px;
+}

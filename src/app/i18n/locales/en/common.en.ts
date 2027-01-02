@@ -1,4 +1,23 @@
 export const commonEn = {
+  gameplay: {
+    favourites: 'Favourites',
+    battle: 'Latest battle',
+    close: 'Close',
+    turnNumber: 'Turn {{turn}}',
+    noBattle: 'No saved battle report for this planet.',
+    loadingBattle: 'Loading report…',
+    battleError: 'Could not load the report.',
+    drones: 'Repair drones',
+    droneShare: 'Share of drone power for the shipyard',
+    droneHint: 'When both queues are active, the slider splits repair drone power between industry and the shipyard. A single active queue receives all available power. This setting applies to this planet.',
+    droneError: 'Could not save the drone allocation.',
+    power: 'Power',
+    purpose: 'Ship role',
+    hull: 'Hull class',
+    all: 'All',
+    defaultSort: 'Default',
+    noMatches: 'No matches for these filters.',
+  },
   economy: {
     preview: 'Preview · {{name}}',
     quantity: 'Quantity · {{name}}',

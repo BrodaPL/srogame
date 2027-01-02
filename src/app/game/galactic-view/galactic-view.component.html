@@ -1,5 +1,12 @@
 <app-top-menu></app-top-menu>
-<div class="galactic-view-shell">
+<nav class="galaxy-tabs">
+  <button type="button" class="top-menu__button" [class.top-menu__button--active]="!showKnown"
+    [attr.aria-pressed]="!showKnown" (click)="showMap()">{{ 'galactic.known.map' | t }}</button>
+  <button type="button" class="top-menu__button" [class.top-menu__button--active]="showKnown"
+    [attr.aria-pressed]="showKnown" (click)="showKnown = true">{{ 'galactic.known.title' | t }}</button>
+</nav>
+<app-known-planets [active]="showKnown" [hidden]="!showKnown" (focusPlanet)="focusKnownPlanet($event)" />
+<div class="galactic-view-shell" [hidden]="showKnown">
   <section class="galaxy-preview">
     <div class="galaxy-preview__header">
       <h3>

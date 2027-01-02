@@ -1,3 +1,4 @@
+import { formatGameNumber } from '../../../i18n/game-number';
 import { Component, Input } from '@angular/core';
 import type { Planet } from '../../../models/planets/planet';
 import type { EspionageReportData } from '../../../models/reports/espionage-report-data';
@@ -66,7 +67,7 @@ export class PlanetDataComponent {
     if (this.report) {
       const pieces: string[] = [];
       if (Number.isFinite(this.report.averageTotalResources)) {
-        pieces.push(`Average total: ${this.report.averageTotalResources}`);
+        pieces.push(`Average total: ${formatGameNumber(this.report.averageTotalResources)}`);
       }
       pieces.push(this.formatResourcesPack(this.report.resourcesAmount));
       return pieces.join('\n');
@@ -83,7 +84,7 @@ export class PlanetDataComponent {
     if (this.report) {
       const parts: string[] = [];
       if (Number.isFinite(this.report.averageBuildingLevel)) {
-        parts.push(`Average level: ${this.report.averageBuildingLevel}`);
+        parts.push(`Average level: ${formatGameNumber(this.report.averageBuildingLevel)}`);
       }
       if (this.report.buildingsLevels?.size) {
         parts.push(this.formatLevelMap(this.report.buildingsLevels));
@@ -102,7 +103,7 @@ export class PlanetDataComponent {
     if (this.report) {
       const parts: string[] = [];
       if (Number.isFinite(this.report.averageTechLevel)) {
-        parts.push(`Average level: ${this.report.averageTechLevel}`);
+        parts.push(`Average level: ${formatGameNumber(this.report.averageTechLevel)}`);
       }
       if (this.report.techLevels?.size) {
         parts.push(this.formatLevelMap(this.report.techLevels));
@@ -161,15 +162,15 @@ export class PlanetDataComponent {
 
   private formatPlanetaryParameters(parameters: PlanetaryParameters): string {
     return [
-      `Metal: ${parameters.metalModifier}`,
-      `Crystal: ${parameters.crystalModifier}`,
-      `Deuterium: ${parameters.deuteriumModifier}`,
-      `Energy (RES): ${parameters.energyModifierRES}`,
-      `Energy (Nuclear): ${parameters.energyModifierNuclear}`,
-      `Science: ${parameters.scienceModifier}`,
-      `Industry: ${parameters.industryModifier}`,
-      `Anomalies/Noise: ${parameters.anomaliesAndNoise}`,
-      `Hyperspace: ${parameters.hyperspaceParameters}`
+      `Metal: ${formatGameNumber(parameters.metalModifier)}`,
+      `Crystal: ${formatGameNumber(parameters.crystalModifier)}`,
+      `Deuterium: ${formatGameNumber(parameters.deuteriumModifier)}`,
+      `Energy (RES): ${formatGameNumber(parameters.energyModifierRES)}`,
+      `Energy (Nuclear): ${formatGameNumber(parameters.energyModifierNuclear)}`,
+      `Science: ${formatGameNumber(parameters.scienceModifier)}`,
+      `Industry: ${formatGameNumber(parameters.industryModifier)}`,
+      `Anomalies/Noise: ${formatGameNumber(parameters.anomaliesAndNoise)}`,
+      `Hyperspace: ${formatGameNumber(parameters.hyperspaceParameters)}`
     ].join('\n');
   }
 
@@ -178,7 +179,7 @@ export class PlanetDataComponent {
       return 'No resources data.';
     }
 
-    return `Metal: ${pack.metal}, Crystal: ${pack.crystal}, Deuterium: ${pack.deuterium}`;
+    return `Metal: ${formatGameNumber(pack.metal)}, Crystal: ${formatGameNumber(pack.crystal)}, Deuterium: ${formatGameNumber(pack.deuterium)}`;
   }
 
   private formatLevelMap(levels: Map<unknown, number>): string {

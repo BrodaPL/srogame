@@ -5,6 +5,7 @@
     }
     <strong>{{ planetNameLabel() }}</strong>
     <app-info-preview [label]="planetNameLabel()" [text]="overviewText" />
+    @if (planet) { <app-latest-battle [planet]="planet" /> }
   </div>
 } @else {
 <article
@@ -33,6 +34,7 @@
   </div>
 
   <div class="mini-planet-preview__tags">
+    @if (planet) { <app-latest-battle [planet]="planet" /> }
     @for (tag of tags; track tag.label) {
       <span class="mini-planet-preview__tag" [appTooltip]="tag.tooltip">
         {{ tag.label }}

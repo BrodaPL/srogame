@@ -1,3 +1,4 @@
+import { formatGameNumber } from './game-number';
 import { Injectable, effect, inject, signal } from '@angular/core';
 import { AuthStateService } from '../core/auth-state.service';
 import type { LanguagePreference } from '../models/game-api-types';
@@ -126,6 +127,7 @@ export class I18nService {
 
     return template.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*}}/g, (_, key: string) => {
       const value = params[key];
+      if (typeof value === 'number') return formatGameNumber(value);
       return value === null || value === undefined ? '' : String(value);
     });
   }

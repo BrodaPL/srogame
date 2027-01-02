@@ -1,3 +1,6 @@
+import { GameNumberPipe } from '../../i18n/game-number.pipe';
+import { ColonyControlsComponent } from '../ui/colony-controls.component';
+import { rememberColony, restoreColony } from '../ui/selected-colony';
 import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
 import { ChangeDetectorRef, Component, Input, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -96,8 +99,10 @@ type ShipyardQueueRowVm = {
 @Component({
   selector: 'app-production-view',
   imports: [
+    GameNumberPipe,
     TopMenuComponent,
     ResourcesComponent,
+    ColonyControlsComponent,
     PlanetPickerComponent,
     FormsModule,
     CdkDropList,
@@ -187,6 +192,8 @@ export class ProductionViewComponent implements OnInit {
   }
 
   protected setMode(mode: ProductionMode): void {
+    this.hullFilter = '';
+    if (this.sortKey === 'purpose' && mode === 'd') this.sortKey = 'default';
     this.selectedMode = mode;
     if (this.forcedMode) {
       return;
@@ -258,11 +265,48 @@ export class ProductionViewComponent implements OnInit {
     }
 
     this.selectedPlanetId = nextPlanetId;
+    rememberColony(this.playerSession.load(), planet);
     this.rebuildSelectedPlanetState();
   }
 
   protected shipAmountInput(shipType: ShipType): string {
     return this.shipAmountInputs.get(shipType) ?? '';
+  }
+
+  protected purposeFilter = '';
+  protected hullFilter = '';
+  protected sortKey = 'default';
+  protected readonly purposes = Object.values(ShipPurpose);
+
+  protected hullOptions(): string[] {
+    const list = this.currentMode() === 's' ? this.shipBlueprints : this.defenceBlueprints;
+    return Array.from(new Set(list.map(item => item.hullClass)));
+  }
+
+  protected visibleShips(): Ship[] {
+    return this.sortedProduction(this.shipBlueprints.filter(ship =>
+      !this.purposeFilter || this.shipPurposeTags(ship).some(role => role === this.purposeFilter)));
+  }
+
+  protected visibleDefences(): Defence[] {
+    return this.sortedProduction(this.defenceBlueprints);
+  }
+
+  private sortedProduction<T extends Ship | Defence>(list: T[]): T[] {
+    const rows = list.filter(item => !this.hullFilter || item.hullClass === this.hullFilter);
+    if (this.sortKey === 'default') return rows;
+    return rows.sort((a, b) => {
+      if (this.sortKey === 'cost') return a.cost.getTotalResourceAmount() - b.cost.getTotalResourceAmount();
+      if (this.sortKey === 'hull') {
+        const diff = Object.values(HullClass).indexOf(a.hullClass) - Object.values(HullClass).indexOf(b.hullClass);
+        if (diff) return diff;
+      }
+      if (this.sortKey === 'purpose' && 'purposes' in a && 'purposes' in b) {
+        const diff = Array.from(a.purposes).join().localeCompare(Array.from(b.purposes).join());
+        if (diff) return diff;
+      }
+      return a.type.localeCompare(b.type);
+    });
   }
 
   protected shipPurposeTags(ship: Ship): ShipPurpose[] {
@@ -494,7 +538,7 @@ export class ProductionViewComponent implements OnInit {
   protected defencePreview(defence: Defence) {
     const amount = this.defenceAmount(defence.type);
     return this.orderPreview(defence, amount, this.defenceRequirementRows(defence),
-      amount !== null && this.wouldExceedBombDepotCapacity(defence.type, amount));
+      this.wouldExceedBombDepotCapacity(defence.type, amount ?? 1));
   }
 
   private projectedShipyardPower = 0;
@@ -1219,7 +1263,7 @@ export class ProductionViewComponent implements OnInit {
       .subscribe({
         next: (ownedPlanets) => {
           this.ownedPlanets = [...ownedPlanets];
-          this.selectedPlanetId = ownedPlanets[0] ? this.planetId(ownedPlanets[0]) : null;
+          this.selectedPlanetId = restoreColony(session, ownedPlanets);
           this.rebuildSelectedPlanetState();
           if (!this.forcedMode) {
             this.tutorialService.autoOpenTutorial('productionView');
@@ -1277,7 +1321,7 @@ export class ProductionViewComponent implements OnInit {
     this.updateResourceDisplays();
   }
 
-  private updateResourceDisplays(): void {
+  protected updateResourceDisplays(): void {
     const planet = this.selectedPlanet();
     if (!planet) {
       this.metalDisplay = null;
@@ -1328,9 +1372,8 @@ export class ProductionViewComponent implements OnInit {
 
     this.energyDisplay = { used: energy.used, available: energy.available };
     this.energyTooltip = this.energyPenaltyTooltip(energy.available, energy.used);
-    // Idle drones join the shipyard only if the construction queue has no work.
     this.projectedShipyardPower = this.currentBaseShipyardPower() +
-      (planet.objects.buildingQueue.length === 0 ? this.currentDroneProductionRouting().basePower : 0);
+      this.currentDroneProductionRouting('shipyard').droneShipyardPower;
     this.powersDisplay = {
       industryPower: this.currentIndustryPower(),
       droneIndustryPower: this.currentDroneIndustryPower(),
@@ -1547,7 +1590,7 @@ export class ProductionViewComponent implements OnInit {
       : Math.floor(shipyardPower * this.currentEnergyEfficiency());
   }
 
-  private currentDroneProductionRouting(): ReturnType<typeof routeRepairDroneProduction> {
+  private currentDroneProductionRouting(planned?: 'building' | 'shipyard'): ReturnType<typeof routeRepairDroneProduction> {
     const adaptiveTechnologyLevel = this.techLevel(TechnologyType.ADAPTIVE_TECHNOLOGY);
     const industryModifier = this.selectedPlanet()?.info.planetaryParameters.industryModifier ?? 1;
     const repairDroneCount =
@@ -1561,8 +1604,9 @@ export class ProductionViewComponent implements OnInit {
         energyEfficiency: this.currentEnergyEfficiency(),
       }),
       {
-        hasBuildingQueueWork: (this.selectedPlanet()?.objects.buildingQueue?.length ?? 0) > 0,
-        hasShipyardQueueWork: (this.selectedPlanet()?.objects.shipyardQueue?.length ?? 0) > 0,
+        droneIndustryPercent: this.selectedPlanet()?.objects.droneIndustryPercent,
+        hasBuildingQueueWork: planned === 'building' || (this.selectedPlanet()?.objects.buildingQueue?.length ?? 0) > 0,
+        hasShipyardQueueWork: planned === 'shipyard' || (this.selectedPlanet()?.objects.shipyardQueue?.length ?? 0) > 0,
       },
     );
   }

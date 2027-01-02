@@ -1,3 +1,4 @@
+import { GameNumberPipe } from '../i18n/game-number.pipe';
 import { NgFor, NgIf } from '@angular/common';
 import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -12,7 +13,7 @@ import { I18nService } from '../i18n/i18n.service';
 
 @Component({
   selector: 'app-encyclopedia-defences',
-  imports: [NgFor, NgIf, RouterLink, EncyclopediaImageDialogComponent, TooltipDirective, I18nPipe],
+  imports: [GameNumberPipe, NgFor, NgIf, RouterLink, EncyclopediaImageDialogComponent, TooltipDirective, I18nPipe],
   templateUrl: './encyclopedia-defences.component.html'
 })
 export class EncyclopediaDefencesComponent {

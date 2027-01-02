@@ -26,7 +26,13 @@ export type BattleSideInput = {
   label?: string;
 };
 
+export type BattleShipSource = {
+  label: string;
+  ships: ReadonlyMap<ShipType, number>;
+};
+
 export type SpaceBattleReportContext = {
+  shipSources?: Partial<Record<BattleSideId, BattleShipSource[]>>;
   createdTurn: number;
   sourceCoordinates?: ReportCoordinates | null;
   sourcePlanetName?: string | null;
@@ -1240,6 +1246,7 @@ export class SpaceBattleResolver {
     defenderPlayer: Player,
   ): SpaceBattleReports {
     const title = this.createReportTitle(result, reportContext.sourceCoordinates);
+    const rounds = this.roundReportLines(result, reportContext.shipSources);
 
     return {
       attacker: new FleetReport(
@@ -1255,7 +1262,7 @@ export class SpaceBattleResolver {
           originSystemName: reportContext.originSystemName ?? null,
           senderPlayerName: defenderPlayer.playerName,
         },
-        this.buildReportBody(result, 'attacker'),
+        this.buildReportBody(result, 'attacker', rounds),
       ),
       defender: new FleetReport(
         {
@@ -1270,7 +1277,7 @@ export class SpaceBattleResolver {
           originSystemName: reportContext.originSystemName ?? null,
           senderPlayerName: attackerPlayer.playerName,
         },
-        this.buildReportBody(result, 'defender'),
+        this.buildReportBody(result, 'defender', rounds),
       ),
     };
   }
@@ -1278,6 +1285,7 @@ export class SpaceBattleResolver {
   private buildReportBody(
     result: Omit<SpaceBattleResult, 'reports'>,
     perspective: BattleSideId,
+    rounds: string[],
   ): string {
     const ownSide = perspective === 'attacker' ? result.attacker : result.defender;
     const enemySide = perspective === 'attacker' ? result.defender : result.attacker;
@@ -1341,17 +1349,57 @@ export class SpaceBattleResolver {
       encodeRuntimeText('generated.battleReport.body.roundSummaries'),
     ];
 
+    return [...lines, ...rounds].join('\n');
+  }
+
+  private roundReportLines(
+    result: Omit<SpaceBattleResult, 'reports'>,
+    sources: SpaceBattleReportContext['shipSources'],
+  ): string[] {
+    const lines: string[] = [];
+    // The encounter gives survivors of each type to the first force first.
+    // Charge casualties in reverse order, keeping counts across rounds.
+    const pools = {
+      attacker: sources?.attacker?.map(s => ({ label: s.label, ships: new Map(s.ships) })) ?? [],
+      defender: sources?.defender?.map(s => ({ label: s.label, ships: new Map(s.ships) })) ?? [],
+    };
     for (const round of result.roundSummaries) {
-      const roundLine = encodeRuntimeText('generated.battleReport.body.roundSummary', {
+      lines.push(encodeRuntimeText('generated.battleReport.body.roundFire', {
         round: round.roundNumber,
-        attackerLabel: result.attacker.label,
-        attackerShots: round.attackerShots,
-        defenderLabel: result.defender.label,
-        defenderShots: round.defenderShots,
-        attackerLosses: this.countDestroyedShips(round, 'attacker'),
-        defenderLosses: this.countDestroyedShips(round, 'defender'),
-      });
-      lines.push(roundLine);
+        attackerLabel: result.attacker.label, attackerShots: round.attackerShots,
+        defenderLabel: result.defender.label, defenderShots: round.defenderShots,
+      }));
+      for (const side of ['attacker', 'defender'] as const) {
+        const destroyed = round.destroyedShips.filter(entry => entry.side === side);
+        const pool = pools[side];
+        const byOwner = new Map<string, BattleDestroyedShipSummary[]>();
+        for (const entry of pool) byOwner.set(entry.label, []);
+        if (!pool.length) byOwner.set(result[side].label, []);
+        for (const loss of destroyed) {
+          let label = result[side].label;
+          if (loss.unitKind === 'ship') {
+            const type = loss.shipType as ShipType;
+            for (let i = pool.length - 1; i >= 0; i--) {
+              const remaining = pool[i].ships.get(type) ?? 0;
+              if (remaining === 0) continue;
+              label = pool[i].label;
+              pool[i].ships.set(type, remaining - 1);
+              break;
+            }
+          }
+          if (!byOwner.has(label)) byOwner.set(label, []);
+          byOwner.get(label)!.push(loss);
+        }
+        for (const [label, losses] of byOwner) {
+          const ships = losses.filter(entry => entry.unitKind === 'ship');
+          const defences = losses.filter(entry => entry.unitKind === 'defence');
+          lines.push(encodeRuntimeText('generated.battleReport.body.roundLosses', {
+            round: round.roundNumber, label, ships: ships.length,
+            types: this.roundLossTypes(ships), defences: defences.length,
+            defenceTypes: this.roundLossTypes(defences),
+          }));
+        }
+      }
       if (round.planetaryBombActions.length > 0) {
         lines.push(
           encodeRuntimeText('generated.battleReport.body.planetaryBombs', {
@@ -1365,7 +1413,7 @@ export class SpaceBattleResolver {
       lines.push(encodeRuntimeText('generated.battleReport.body.noRounds'));
     }
 
-    return lines.join('\n');
+    return lines;
   }
 
   private createReportTitle(
@@ -1408,8 +1456,10 @@ export class SpaceBattleResolver {
     return filtered.length > 0 ? filtered.join(', ') : encodeRuntimeText('generated.shared.none');
   }
 
-  private countDestroyedShips(round: BattleRoundSummary, side: BattleSideId): number {
-    return round.destroyedShips.filter((entry) => entry.side === side).length;
+  private roundLossTypes(losses: BattleDestroyedShipSummary[]): string {
+    const counts = new Map<BattleUnitType, number>();
+    for (const { shipType } of losses) counts.set(shipType, (counts.get(shipType) ?? 0) + 1);
+    return counts.size ? ' (' + Array.from(counts, ([type, count]) => type + ' × ' + count).join(', ') + ')' : '';
   }
 
   private formatPlanetaryBombRoundSummary(actions: BattlePlanetaryBombActionSummary[]): string {

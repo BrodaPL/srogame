@@ -40,7 +40,7 @@
         <div class="ship-stats">
           <div class="ship-stat">
             <span class="ship-stat__label">{{ 'encyclopedia.shared.stats.research' | t }}</span>
-            <span class="ship-stat__value">{{ tech.researchTime[0] }}</span>
+            <span class="ship-stat__value">{{ tech.researchTime[0] | gameNumber }}</span>
           </div>
         </div>
 
@@ -86,7 +86,7 @@
                 src="images/icons/normal/metal.png"
                 [alt]="'encyclopedia.shared.resources.metal' | t"
               />
-              {{ tech.basicCost.metal }}
+              {{ tech.basicCost.metal | gameNumber }}
             </span>
             <span class="cost-chip cost-chip--crystal">
               <img
@@ -94,7 +94,7 @@
                 src="images/icons/normal/crystal.png"
                 [alt]="'encyclopedia.shared.resources.crystal' | t"
               />
-              {{ tech.basicCost.crystal }}
+              {{ tech.basicCost.crystal | gameNumber }}
             </span>
             <span class="cost-chip cost-chip--deuterium">
               <img
@@ -102,7 +102,7 @@
                 src="images/icons/normal/deuter.png"
                 [alt]="'encyclopedia.shared.resources.deuterium' | t"
               />
-              {{ tech.basicCost.deuterium }}
+              {{ tech.basicCost.deuterium | gameNumber }}
             </span>
           </div>
         </div>

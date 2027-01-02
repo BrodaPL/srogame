@@ -264,6 +264,8 @@ export const generatedPl = {
       enemySurvivorsByType: 'Wrodzy ocaleni wedlug typu: {{summary}}',
       enemyDefenceSurvivorsByType: 'Ocala wroga obrona wedlug typu: {{summary}}',
       roundSummaries: 'Podsumowania rund:',
+      roundFire: 'Runda {{round}} · strzały: {{attackerLabel}} {{attackerShots}}, {{defenderLabel}} {{defenderShots}}',
+      roundLosses: 'Runda {{round}} · {{label}}: utracone statki {{ships}}{{types}}, obrona {{defences}}{{defenceTypes}}',
       roundSummary:
         'Runda {{round}}: strzaly {{attackerLabel}} {{attackerShots}}, strzaly {{defenderLabel}} {{defenderShots}}, straty {{attackerLabel}} {{attackerLosses}}, straty {{defenderLabel}} {{defenderLosses}}.',
       planetaryBombs: '  Bomby planetarne: {{summary}}',

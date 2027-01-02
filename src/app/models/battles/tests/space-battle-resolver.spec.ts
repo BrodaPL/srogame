@@ -752,6 +752,9 @@ describe('SpaceBattleResolver', () => {
     expect(resolveEnglishRuntimeTextBlock(result.reports.defender.show())).toContain(
       'Own defence losses by type: Light Beam Cannon x1',
     );
+    expect(resolveEnglishRuntimeTextBlock(result.reports.attacker.body)).toContain(
+      'ships lost 0, defences 1 (Light Beam Cannon × 1)',
+    );
   });
 
   it('simulates a full 4-round battle when armor prevents all hull damage', () => {
@@ -818,7 +821,15 @@ describe('SpaceBattleResolver', () => {
     const result = resolver.resolve({
       attacker: { player: attacker, ships: createFleet(attackerShip, 2) },
       defender: { player: defender, ships: createFleet(defenderShip, 3, 50, 0) },
-      reportContext: { createdTurn: 23 },
+      reportContext: {
+        createdTurn: 23,
+        shipSources: {
+          defender: [
+            { label: 'Defender', ships: new Map([[ShipType.FIGHTER, 1]]) },
+            { label: 'Ally', ships: new Map([[ShipType.FIGHTER, 2]]) },
+          ],
+        },
+      },
       randomSource: new SequenceRandomSource([0]),
     });
 
@@ -832,6 +843,14 @@ describe('SpaceBattleResolver', () => {
     expect(result.roundSummaries[0].shots.length).toBe(5);
     expect(result.roundSummaries[0].destroyedShips.length).toBe(2);
     expect(result.roundSummaries[1].destroyedShips.length).toBe(1);
+    for (const report of [result.reports.attacker, result.reports.defender]) {
+      const body = resolveEnglishRuntimeTextBlock(report.body);
+      expect(body).toContain('Round 1 · Attacker: ships lost 0, defences 0');
+      expect(body).toContain('Round 1 · Ally: ships lost 2 (Fighter × 2)');
+      expect(body).toContain('Round 1 · Defender: ships lost 0');
+      expect(body).toContain('Round 2 · Ally: ships lost 0');
+      expect(body).toContain('Round 2 · Defender: ships lost 1 (Fighter × 1)');
+    }
   });
 
   it('simulates a full 4-round multi-ship battle with technology modifiers and repeated evades', () => {

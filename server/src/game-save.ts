@@ -328,6 +328,7 @@ type SavedPlanet = {
     sensorPhalanxScansUsedTurn: number | null;
     sensorPhalanxScansUsed: number;
     sensorPhalanxKnownIncomingFleetIds: number[];
+    droneIndustryPercent?: number;
   };
   lastReportData: Array<{
     playerId: number;
@@ -909,7 +910,8 @@ function hydrateSavedPlanet(savedPlanet: SavedPlanet, system: SolarSystemModel):
       savedPlanet.rBDSFTQ.tradePortOffers.map((offer) => ({ ...offer })),
       savedPlanet.rBDSFTQ.sensorPhalanxScansUsedTurn,
       savedPlanet.rBDSFTQ.sensorPhalanxScansUsed,
-      [...savedPlanet.rBDSFTQ.sensorPhalanxKnownIncomingFleetIds]
+      [...savedPlanet.rBDSFTQ.sensorPhalanxKnownIncomingFleetIds],
+      savedPlanet.rBDSFTQ.droneIndustryPercent ?? 100
     ),
     new Map(
       savedPlanet.lastReportData.map((entry) => [
@@ -1179,7 +1181,8 @@ function serializePlanet(planet: PlanetModel): SavedPlanet {
       tradePortOffers: planet.rBDSFTQ.tradePortOffers.map((offer) => ({ ...offer })),
       sensorPhalanxScansUsedTurn: planet.rBDSFTQ.sensorPhalanxScansUsedTurn,
       sensorPhalanxScansUsed: planet.rBDSFTQ.sensorPhalanxScansUsed,
-      sensorPhalanxKnownIncomingFleetIds: [...planet.rBDSFTQ.sensorPhalanxKnownIncomingFleetIds]
+      sensorPhalanxKnownIncomingFleetIds: [...planet.rBDSFTQ.sensorPhalanxKnownIncomingFleetIds],
+      droneIndustryPercent: planet.rBDSFTQ.droneIndustryPercent
     },
     lastReportData: [...planet.lastReportData.entries()]
       .map(([playerId, report]) => ({

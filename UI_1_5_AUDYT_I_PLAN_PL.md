@@ -180,6 +180,17 @@ Każda partia powinna dać się ocenić na działającym ekranie i wycofać niez
 3. Uruchomić budowę. Jedna akcja daje jedno zlecenie. Porównać stan z wyliczeniem, sprawdzić podpowiedź dla duplikatu oraz pełnej kolejki. Ponownie otworzyć A i potwierdzić brak zmian na niej.
 4. Powtórzyć przy zablokowanym rozkazie, długiej nazwie i zmianie tury w czasie otwartego podglądu. Przy odmowie serwera pokazać przyczynę i aktualny stan, bez fałszywego sukcesu.
 
+### Poprawki po testach etapu 2
+
+| Obszar | Co sprawdzić przed etapem 3 |
+|---|---|
+| Budowa i badania | Niedostępne pozycje są szare. W Produkcji zielony komunikat prosi o ilość, gdy spełniono wymagania. Filtry roli i klasy oraz sortowanie ułatwiają porównywanie statków. |
+| Kolonia | Po zmianie ekranu i odświeżeniu strony Budynki, Produkcja, Obrona i Planeta zachowują wybór. W Budynkach można obniżyć pobór mocy. Skrót do portu handlowego otwiera oferty wybranej planety. |
+| REPAIR DRONE | Suwak dzieli moc produkcyjną między Przemysł i Stocznię osobno na każdej planecie. Gdy pracuje tylko jedna kolejka, otrzymuje całość. Starsze zapisy zachowują pierwszeństwo Przemysłu. |
+| Raporty | Gwiazdka oznacza ulubione. Nowe raporty bitew podają straty graczy w kolejnych rundach. Z miniatury planety można otworzyć ostatnią dostępną bitwę, nawet gdy nowszy raport dotyczy szpiegostwa. |
+| Galaktyka | W zakładce „Znane planety” można filtrować kolonie i rozpoznane planety, sortować m.in. według trudności kolonizacji, rozmiaru, przemysłu i wydobycia oraz przejść do wybranego obiektu na mapie. |
+| Prezentacja danych | W Operacjach cel jest pierwszy. Liczby mają najwyżej dwa miejsca po przecinku. Obliczenia i sortowanie korzystają z pełnych wartości. |
+
 ## 6. Plan weryfikacji
 
 | Zakres | Próby do wykonania podczas implementacji |

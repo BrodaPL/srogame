@@ -261,6 +261,8 @@ export const generatedEn = {
       enemySurvivorsByType: 'Enemy survivors by type: {{summary}}',
       enemyDefenceSurvivorsByType: 'Enemy defence survivors by type: {{summary}}',
       roundSummaries: 'Round summaries:',
+      roundFire: 'Round {{round}} · shots: {{attackerLabel}} {{attackerShots}}, {{defenderLabel}} {{defenderShots}}',
+      roundLosses: 'Round {{round}} · {{label}}: ships lost {{ships}}{{types}}, defences {{defences}}{{defenceTypes}}',
       roundSummary:
         'Round {{round}}: {{attackerLabel}} shots {{attackerShots}}, {{defenderLabel}} shots {{defenderShots}}, {{attackerLabel}} losses {{attackerLosses}}, {{defenderLabel}} losses {{defenderLosses}}.',
       planetaryBombs: '  Planetary bombs: {{summary}}',

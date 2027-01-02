@@ -1,0 +1,62 @@
+<section class="overview-card">
+  <h3>{{ 'galactic.known.title' | t }} · {{ visible().length }} / {{ planets().length }}</h3>
+  <p class="overview-muted">{{ 'galactic.known.source' | t }}</p>
+  <div class="filters">
+    <label>{{ 'galactic.known.search' | t }}
+      <input type="search" [ngModel]="search()" (ngModelChange)="search.set($event)" />
+    </label>
+    <label>{{ 'galactic.known.ownership' | t }}
+      <select [ngModel]="owner()" (ngModelChange)="owner.set($event)">
+        @for (key of ['all','free','mine','other']; track key) {
+          <option [value]="key">{{ ('galactic.known.' + key) | t }}</option>
+        }
+      </select>
+    </label>
+    <label>{{ 'galactic.known.type' | t }}
+      <select [ngModel]="type()" (ngModelChange)="type.set($event)">
+        <option value="">{{ 'galactic.known.all' | t }}</option>
+        @for (item of types; track item) { <option [value]="item">{{ item }}</option> }
+      </select>
+    </label>
+    <label>{{ 'galactic.known.minimum' | t }}
+      <input type="number" min="0" [ngModel]="minSize()" (ngModelChange)="minSize.set($event)" />
+    </label>
+    <label>{{ 'galactic.known.maximum' | t }}
+      <input type="number" min="0" step="any" [ngModel]="maxDifficulty()" (ngModelChange)="maxDifficulty.set($event)" />
+    </label>
+    <button type="button" (click)="reset()">{{ 'galactic.known.clear' | t }}</button>
+  </div>
+  @if (pending()) { <p>{{ 'galactic.known.loading' | t }}</p> }
+  @else if (failed()) {
+    <button type="button" (click)="load()">{{ 'galactic.known.retry' | t }}</button>
+  } @else if (visible().length === 0) { <p>{{ 'common.gameplay.noMatches' | t }}</p> }
+  @else {
+    <div class="catalog">
+      <table>
+        <thead><tr>
+          <th>{{ 'galactic.known.planet' | t }}</th>
+          @for (key of columns; track key) {
+            <th [attr.aria-sort]="sort() === key ? (descending() ? 'descending' : 'ascending') : 'none'">
+              <button type="button" (click)="orderBy(key)">
+                {{ ('galactic.known.' + key) | t }} {{ sort() === key ? (descending() ? '↓' : '↑') : '↕' }}
+              </button>
+            </th>
+          }
+        </tr></thead>
+        <tbody>
+          @for (p of visible(); track coords(p)) {
+            <tr>
+              <td><button type="button" (click)="focusPlanet.emit(p)">
+                {{ p.name }} · {{ coords(p) }}
+                <small>{{ p.type }} · {{ p.owner ?? ('galactic.known.free' | t) }}</small>
+              </button></td>
+              @for (key of columns; track key) {
+                <td [class.active]="sort() === key">{{ format(p, key) }}</td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>

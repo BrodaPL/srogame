@@ -25,7 +25,7 @@ const materials = ['metal', 'crystal', 'deuterium'] as const;
 export function investmentPreview(i18n: I18nService, options: Options) {
   const { title, stock, cost, requirements, paid, duration } = options;
   const t = (key: string) => i18n.t('buildings.preview.' + key);
-  const number = (value: number) => value.toLocaleString(i18n.language());
+  const number = (value: number) => value.toLocaleString(i18n.language(), { maximumFractionDigits: 2 });
   const unmet = requirements.filter(row => !row.isMet);
   const budget = materials.map(key => ({
     label: i18n.t('common.resources.' + key),
@@ -76,7 +76,7 @@ export function buildingUpgradePreview(i18n: I18nService, building: Building, le
   const next = building.production1[level];
   if (next != null && building.type !== BuildingType.FUSION_REACTOR) {
     const delta = (a: number, b: number) =>
-      a.toLocaleString(i18n.language()) + ' → ' + b.toLocaleString(i18n.language());
+      a.toLocaleString(i18n.language(), { maximumFractionDigits: 2 }) + ' → ' + b.toLocaleString(i18n.language(), { maximumFractionDigits: 2 });
     result.rows.push({
       label: production + ' (' + i18n.t('buildings.preview.nominal') + ')',
       value: delta(building.production1[level - 1] ?? 0, next),
@@ -107,15 +107,17 @@ export function shipyardPreview(i18n: I18nService, options: {
   power: number;
 }) {
   const { type, amount, unitCost, stock, requirements, power } = options;
+  const canAffordOne = materials.every(key => (stock[key]?.current ?? 0) >= unitCost[key]);
+  const needsAmount = amount === null && canAffordOne && requirements.every(r => r.isMet);
   const blocked = options.busy ? i18n.t('buildings.preview.busy')
     : !options.hasShipyard ? i18n.t('production.actions.buildShipyardFirst')
     : options.full ? i18n.t('buildings.preview.full')
     : options.exceedsDepot ? i18n.t('production.actions.bombDepotCapacityReached')
-    : amount === null && requirements.every(r => r.isMet) ? i18n.t('common.economy.enterAmount')
+    : needsAmount ? i18n.t('common.economy.enterAmount')
     : null;
   // With an empty or invalid input show only the cost of one unit. Never order by default.
   const quantity = amount ?? 1;
-  return investmentPreview(i18n, {
+  const result = investmentPreview(i18n, {
     title: type + ' × ' + quantity,
     cost: { metal: unitCost.metal * quantity, crystal: unitCost.crystal * quantity,
       deuterium: unitCost.deuterium * quantity },
@@ -123,4 +125,6 @@ export function shipyardPreview(i18n: I18nService, options: {
     durationLabel: i18n.t('common.economy.productionTime'),
     duration: power > 0 ? Math.ceil(Math.floor(unitCost.getTotalResourceAmount()) * quantity / power) : null,
   });
+  return { ...result, available: result.enabled || (needsAmount && options.hasShipyard &&
+    !options.busy && !options.full && !options.exceedsDepot) };
 }

@@ -87,7 +87,8 @@ export class rBDSFTQ {
     public tradePortOffers: TradePortOffer[] = [],
     public sensorPhalanxScansUsedTurn: number | null = null,
     public sensorPhalanxScansUsed = 0,
-    public sensorPhalanxKnownIncomingFleetIds: number[] = []
+    public sensorPhalanxKnownIncomingFleetIds: number[] = [],
+    public droneIndustryPercent = 100
   ) {}
 }
 

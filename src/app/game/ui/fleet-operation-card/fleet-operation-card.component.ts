@@ -1,3 +1,4 @@
+import { formatGameNumber } from '../../../i18n/game-number';
 import { NgClass } from '@angular/common';
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { Router } from '@angular/router';
@@ -45,6 +46,7 @@ type CoordinateOwnerInfo = {
   styleUrl: './fleet-operation-card.component.css',
 })
 export class FleetOperationCardComponent {
+  protected readonly numberLabel = formatGameNumber;
   @Input({ required: true }) public ownPlayerId: number | null = null;
   @Input() public fleet: Fleet | null = null;
   @Input() public resolvedOperation: FleetOperationHistoryEntry | null = null;
@@ -485,7 +487,7 @@ export class FleetOperationCardComponent {
       return this.i18n.t('operations.card.noBombardmentWeapons');
     }
 
-    return `${shots} shots / ${damage} raw damage`;
+    return `${shots} shots / ${formatGameNumber(damage)} raw damage`;
   }
 
   private toCoordinateSegment(coordinates: {

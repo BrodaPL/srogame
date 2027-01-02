@@ -17,6 +17,11 @@
         [energyTooltip]="energyTooltip"
         [powers]="powersDisplay"
       ></app-resources>
+        @for (controlPlanet of [planet]; track controlPlanet) {
+          <app-colony-controls [planet]="controlPlanet" [tradeShortcut]="false"
+            [disabled]="isBuildingQueueInteractionDisabled() || isShipyardQueueInteractionDisabled()"
+            (allocationChanged)="updateResourceDisplays()" />
+        }
     </div>
 
     <section
@@ -175,7 +180,8 @@
         @if (isActiveTab('resources')) {
           <div class="planet-building-list">
             @for (building of resourceBuildings; track building.type; let isFirst = $first) {
-              <article class="planet-building-card" [attr.data-tutorial-id]="isFirst ? 'planet-resource-card' : null">
+              @let decision = buildingPreview(building);
+              <article [class.economy-unavailable]="!decision.enabled" class="planet-building-card" [attr.data-tutorial-id]="isFirst ? 'planet-resource-card' : null">
                 <button
                   type="button"
                   class="planet-building-card__image-button"
@@ -194,7 +200,7 @@
                   <p class="planet-building-card__meta">{{ 'planetView.card.level' | t }}: {{ buildingLevel(building.type) }}</p>
                   @if (buildingLevel(building.type) > 0) {
                     <p class="planet-building-card__meta">
-                      {{ buildingProductionLabel(building) }}: {{ buildingProductionAtCurrentLevel(building) }}
+                      {{ buildingProductionLabel(building) }}: {{ buildingProductionAtCurrentLevel(building) | gameNumber }}
                     </p>
                     <p class="planet-building-card__meta">
                       {{ 'planetView.card.structuralPoints' | t }}: {{ buildingCurrentStructuralPoints(building) }} / {{ buildingMaxStructuralPoints(building) }}
@@ -204,11 +210,11 @@
                     </p>
                     @if (building.type === BuildingType.FUSION_REACTOR) {
                       <p class="planet-building-card__meta">
-                        {{ 'planetView.card.fusionStage' | t }}: {{ selectedFusionReactorStage(building) }} ({{ 'planetView.card.deuteriumUsage' | t }} {{ fusionReactorDeuteriumUsage(building) }})
+                        {{ 'planetView.card.fusionStage' | t }}: {{ selectedFusionReactorStage(building) }} ({{ 'planetView.card.deuteriumUsage' | t }} {{ fusionReactorDeuteriumUsage(building) | gameNumber }})
                       </p>
                     } @else {
                       <p class="planet-building-card__meta">
-                        {{ 'planetView.card.powerConsumption' | t }}: {{ buildingCurrentPowerConsumption(building) }} / {{ buildingMaxPowerConsumption(building) }}
+                        {{ 'planetView.card.powerConsumption' | t }}: {{ buildingCurrentPowerConsumption(building) | gameNumber }} / {{ buildingMaxPowerConsumption(building) | gameNumber }}
                       </p>
                     }
                   }
@@ -261,7 +267,7 @@
                     >
                       <span class="sr-only">{{ cost.label }}:</span>
                       <img class="planet-building-card__cost-icon" [src]="resourceCostIconPath(cost.label)" [alt]="cost.label" />
-                      {{ cost.amount }}
+                      {{ cost.amount | gameNumber }}
                     </p>
                   }
                 </div>
@@ -278,7 +284,6 @@
                     </p>
                   }
                 </div>
-                @let decision = buildingPreview(building);
                 <div class="planet-order">
                   <span [class.ready]="decision.enabled">{{ decision.status }}</span>
                   <app-info-preview [label]="'common.economy.preview' | t: { name: building.type }"
@@ -300,7 +305,8 @@
         @if (isActiveTab('facilities')) {
           <div class="planet-building-list">
             @for (building of facilityBuildings; track building.type) {
-              <article class="planet-building-card">
+              @let decision = buildingPreview(building);
+              <article [class.economy-unavailable]="!decision.enabled" class="planet-building-card">
                 <button
                   type="button"
                   class="planet-building-card__image-button"
@@ -319,7 +325,7 @@
                   <p class="planet-building-card__meta">{{ 'planetView.card.level' | t }}: {{ buildingLevel(building.type) }}</p>
                   @if (buildingLevel(building.type) > 0) {
                     <p class="planet-building-card__meta">
-                      {{ buildingProductionLabel(building) }}: {{ buildingProductionAtCurrentLevel(building) }}
+                      {{ buildingProductionLabel(building) }}: {{ buildingProductionAtCurrentLevel(building) | gameNumber }}
                     </p>
                     <p class="planet-building-card__meta">
                       {{ 'planetView.card.structuralPoints' | t }}: {{ buildingCurrentStructuralPoints(building) }} / {{ buildingMaxStructuralPoints(building) }}
@@ -329,11 +335,11 @@
                     </p>
                     @if (building.type === BuildingType.FUSION_REACTOR) {
                       <p class="planet-building-card__meta">
-                        {{ 'planetView.card.fusionStage' | t }}: {{ selectedFusionReactorStage(building) }} ({{ 'planetView.card.deuteriumUsage' | t }} {{ fusionReactorDeuteriumUsage(building) }})
+                        {{ 'planetView.card.fusionStage' | t }}: {{ selectedFusionReactorStage(building) }} ({{ 'planetView.card.deuteriumUsage' | t }} {{ fusionReactorDeuteriumUsage(building) | gameNumber }})
                       </p>
                     } @else {
                       <p class="planet-building-card__meta">
-                        {{ 'planetView.card.powerConsumption' | t }}: {{ buildingCurrentPowerConsumption(building) }} / {{ buildingMaxPowerConsumption(building) }}
+                        {{ 'planetView.card.powerConsumption' | t }}: {{ buildingCurrentPowerConsumption(building) | gameNumber }} / {{ buildingMaxPowerConsumption(building) | gameNumber }}
                       </p>
                     }
                   }
@@ -386,7 +392,7 @@
                     >
                       <span class="sr-only">{{ cost.label }}:</span>
                       <img class="planet-building-card__cost-icon" [src]="resourceCostIconPath(cost.label)" [alt]="cost.label" />
-                      {{ cost.amount }}
+                      {{ cost.amount | gameNumber }}
                     </p>
                   }
                 </div>
@@ -403,7 +409,6 @@
                     </p>
                   }
                 </div>
-                @let decision = buildingPreview(building);
                 <div class="planet-order">
                   <span [class.ready]="decision.enabled">{{ decision.status }}</span>
                   <app-info-preview [label]="'common.economy.preview' | t: { name: building.type }"
@@ -436,7 +441,7 @@
                   [appTooltip]="planetUndamagedShipsTooltip()"
                 >
                   <span class="planet-ships-status__label">{{ 'planetView.ships.undamaged' | t }}</span>
-                  <strong class="planet-ships-status__value">{{ planetUndamagedShipsPercent() }}%</strong>
+                  <strong class="planet-ships-status__value">{{ planetUndamagedShipsPercent() | gameNumber }}%</strong>
                   <app-info-preview [label]="'planetView.ships.undamaged' | t" [text]="planetUndamagedShipsTooltip()" />
                 </article>
                 <article
@@ -448,7 +453,7 @@
                   [appTooltip]="planetDamagedShipsTooltip()"
                 >
                   <span class="planet-ships-status__label">{{ 'planetView.ships.damaged' | t }}</span>
-                  <strong class="planet-ships-status__value">{{ planetDamagedShipsPercent() }}%</strong>
+                  <strong class="planet-ships-status__value">{{ planetDamagedShipsPercent() | gameNumber }}%</strong>
                   <app-info-preview [label]="'planetView.ships.damaged' | t" [text]="planetDamagedShipsTooltip()" />
                 </article>
               }
@@ -483,9 +488,10 @@
           @if (filteredShipBlueprints().length > 0) {
           <div class="planet-building-list">
             @for (ship of filteredShipBlueprints(); track ship.type) {
-              <article
+              @let decision = shipPreview(ship);
+              <article [class.economy-unavailable]="!decision.available"
                 class="planet-building-card planet-building-card--ship"
-                [class.planet-building-card--unavailable]="shipHasUnmetRequirements(ship)"
+
               >
                 <button
                   type="button"
@@ -506,7 +512,7 @@
                     {{ 'planetView.card.currentAmount' | t }}: <strong class="planet-building-card__meta-value">{{ currentShipAmount(ship.type) }}</strong>
                   </p>
                   <p class="planet-building-card__meta">{{ 'planetView.card.hullClass' | t }}: {{ ship.hullClass }}</p>
-                  <p class="planet-building-card__meta">{{ 'planetView.card.cargo' | t }}: {{ ship.cargoCapacity }}</p>
+                  <p class="planet-building-card__meta">{{ 'planetView.card.cargo' | t }}: {{ ship.cargoCapacity | gameNumber }}</p>
                   <div class="planet-building-card__purpose-tags">
                     @for (purpose of shipPurposeTags(ship); track purpose) {
                       <span class="planet-building-card__purpose-tag">{{ purpose }}</span>
@@ -523,7 +529,7 @@
                       class="planet-building-card__line"
                       [class.planet-building-card__line--insufficient]="!cost.isEnough"
                     >
-                      {{ resourceCostLabel(cost.label) }}: {{ cost.amount }}
+                      {{ resourceCostLabel(cost.label) }}: {{ cost.amount | gameNumber }}
                     </p>
                   }
                   <p class="planet-building-card__section-title planet-building-card__section-title--spaced">{{ 'planetView.card.totalCost' | t }}</p>
@@ -535,7 +541,7 @@
                     >
                       <span class="sr-only">{{ resourceCostLabel(cost.label) }}:</span>
                       <img class="planet-building-card__cost-icon" [src]="resourceCostIconPath(cost.label)" [alt]="resourceCostLabel(cost.label)" />
-                      {{ cost.amount === null ? '--' : cost.amount }}
+                      {{ (cost.amount === null ? '--' : cost.amount) | gameNumber }}
                     </p>
                   }
                 </div>
@@ -566,9 +572,8 @@
                       [placeholder]="'planetView.card.amountPlaceholder' | t"
                     />
                   </label>
-                  @let decision = shipPreview(ship);
                   <div class="planet-order">
-                    <span [class.ready]="decision.enabled">{{ decision.status }}</span>
+                    <span [class.ready]="decision.available">{{ decision.status }}</span>
                     <app-info-preview [label]="'common.economy.preview' | t: { name: ship.type }"
                       [text]="decision.text" [context]="coordinatesLabel" />
                     <button type="button" class="planet-building-card__action"
@@ -603,7 +608,7 @@
                   [appTooltip]="planetUndamagedDefencesTooltip()"
                 >
                   <span class="planet-ships-status__label">{{ 'planetView.defences.undamaged' | t }}</span>
-                  <strong class="planet-ships-status__value">{{ planetUndamagedDefencesPercent() }}%</strong>
+                  <strong class="planet-ships-status__value">{{ planetUndamagedDefencesPercent() | gameNumber }}%</strong>
                   <app-info-preview [label]="'planetView.defences.undamaged' | t" [text]="planetUndamagedDefencesTooltip()" />
                 </article>
 
@@ -616,7 +621,7 @@
                   [appTooltip]="planetDamagedDefencesTooltip()"
                 >
                   <span class="planet-ships-status__label">{{ 'planetView.defences.damaged' | t }}</span>
-                  <strong class="planet-ships-status__value">{{ planetDamagedDefencesPercent() }}%</strong>
+                  <strong class="planet-ships-status__value">{{ planetDamagedDefencesPercent() | gameNumber }}%</strong>
                   <app-info-preview [label]="'planetView.defences.damaged' | t" [text]="planetDamagedDefencesTooltip()" />
                 </article>
               }
@@ -660,9 +665,10 @@
           @if (filteredDefenceBlueprints().length > 0) {
           <div class="planet-building-list">
             @for (defence of filteredDefenceBlueprints(); track defence.type) {
-              <article
+              @let decision = defencePreview(defence);
+              <article [class.economy-unavailable]="!decision.available"
                 class="planet-building-card planet-building-card--ship"
-                [class.planet-building-card--unavailable]="defenceHasUnmetRequirements(defence)"
+
               >
                 <button
                   type="button"
@@ -701,7 +707,7 @@
                   <p class="planet-building-card__section-title">{{ 'planetView.card.singleDefenceCost' | t }}</p>
                   @for (cost of defenceSingleCostRows(defence); track cost.label) {
                     <p class="planet-building-card__line" [class.planet-building-card__line--insufficient]="!cost.isEnough">
-                      {{ resourceCostLabel(cost.label) }}: {{ cost.amount }}
+                      {{ resourceCostLabel(cost.label) }}: {{ cost.amount | gameNumber }}
                     </p>
                   }
                   <p class="planet-building-card__section-title planet-building-card__section-title--spaced">{{ 'planetView.card.totalCost' | t }}</p>
@@ -713,7 +719,7 @@
                     >
                       <span class="sr-only">{{ resourceCostLabel(cost.label) }}:</span>
                       <img class="planet-building-card__cost-icon" [src]="resourceCostIconPath(cost.label)" [alt]="resourceCostLabel(cost.label)" />
-                      {{ cost.amount === null ? '--' : cost.amount }}
+                      {{ (cost.amount === null ? '--' : cost.amount) | gameNumber }}
                     </p>
                   }
                 </div>
@@ -744,9 +750,8 @@
                       [placeholder]="'planetView.card.amountPlaceholder' | t"
                     />
                   </label>
-                  @let decision = defencePreview(defence);
                   <div class="planet-order">
-                    <span [class.ready]="decision.enabled">{{ decision.status }}</span>
+                    <span [class.ready]="decision.available">{{ decision.status }}</span>
                     <app-info-preview [label]="'common.economy.preview' | t: { name: defence.type }"
                       [text]="decision.text" [context]="coordinatesLabel" />
                     <button type="button" class="planet-building-card__action"

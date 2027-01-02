@@ -18,6 +18,9 @@ import {
   ClientGalaxyDto,
   ClientStarSystemDto,
   ClientPlanetDto,
+  ClientCoordinates,
+  KnownPlanetDto,
+  TextPlayerReportDto,
   GalaxyPresentationDataDto,
   UpsertStarSystemNoteRequest,
   UpdateBotProfileRequest,
@@ -360,6 +363,21 @@ export class GameApiService {
       {},
       { headers: this.authHeaders(token) }
     );
+  }
+
+  public knownPlanets(token: string) {
+    return this.http.get<KnownPlanetDto[]>(`${API_BASE_URL}/game/known-planets`, { headers: this.authHeaders(token) });
+  }
+
+  public latestBattle(coordinates: ClientCoordinates, token: string) {
+    return this.http.get<TextPlayerReportDto | null>(`${API_BASE_URL}/game/latest-battle`, {
+      headers: this.authHeaders(token), params: { ...coordinates }
+    });
+  }
+
+  public saveDroneAllocation(coordinates: ClientCoordinates, droneIndustryPercent: number, token: string) {
+    return this.http.post<{ droneIndustryPercent: number }>(`${API_BASE_URL}/game/drone-allocation`,
+      { ...coordinates, droneIndustryPercent }, { headers: this.authHeaders(token) });
   }
 
   public getClientGalaxy(token: string, includePlanets = false) {

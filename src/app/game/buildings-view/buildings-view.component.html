@@ -25,6 +25,11 @@
           [energyTooltip]="energyTooltip"
           [powers]="powersDisplay"
         ></app-resources>
+        @for (controlPlanet of [planet]; track controlPlanet) {
+          <app-colony-controls [planet]="controlPlanet"
+            [disabled]="isBuildingQueueInteractionDisabled()"
+            (allocationChanged)="updateResourceDisplays()" />
+        }
       </div>
 
       <div class="game-dashboard__main">
@@ -153,9 +158,11 @@
             </div>
           </div>
 
+          @if (powerError) { <p class="game-dashboard__build-error" role="alert">{{ powerError }}</p> }
           <div class="buildings-view__building-list">
             @for (building of visibleBuildings(); track building.type; let isFirst = $first) {
-              <article
+              @let decision = buildingPreview(building);
+              <article [class.economy-unavailable]="!decision.enabled"
                 class="buildings-view__building-row"
                 [attr.data-tutorial-id]="isFirst ? 'buildings-primary-row' : null"
               >
@@ -180,6 +187,20 @@
                   <p class="buildings-view__building-meta">
                     {{ 'buildings.list.level' | t: { level: buildingLevel(building.type) } }} → {{ buildingLevel(building.type) + 1 }}
                   </p>
+                  @let levels = powerLevels(building);
+                  @if (levels.length) {
+                    <label class="power-control">
+                      {{ 'common.gameplay.power' | t }}
+                      <select #levelSelect [disabled]="isBuildingQueueInteractionDisabled()"
+                        [attr.aria-label]="('common.gameplay.power' | t) + ' · ' + building.type"
+                        (change)="setPower(building, levelSelect)">
+                        @for (value of levels; track value) {
+                          <option [value]="value" [selected]="value === currentPower(building)">{{ value | gameNumber }}</option>
+                        }
+                      </select>
+                      / {{ levels[levels.length - 1] | gameNumber }}
+                    </label>
+                  }
                 </div>
 
                 <div class="buildings-view__building-cost">
@@ -193,12 +214,11 @@
                         [src]="resourceCostIconPath(cost.key)"
                         [alt]="cost.label"
                       />
-                      {{ cost.amount }}
+                      {{ cost.amount | gameNumber }}
                     </span>
                   }
                 </div>
 
-                @let decision = buildingPreview(building);
                 @let preview = decision.text;
                 @let queued = isBuildingQueued(building.type);
                 <span class="build-status" [class.build-status--ready]="decision.enabled"

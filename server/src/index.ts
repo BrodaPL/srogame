@@ -279,6 +279,7 @@ import type {
   PlayerReportDto,
   PlayerReportDtoBase,
   TextPlayerReportDto,
+  KnownPlanetDto,
   EspionagePlayerReportDto,
   MarkPlayerReportReadRequest,
   SetPlayerReportFavouriteRequest,
@@ -455,7 +456,7 @@ const { ManyDefences } = manyDefencesModule as {
 const { ReportType } = reportTypeEnumModule as {
   ReportType: typeof import('../../src/app/models/enums/report-type.js').ReportType;
 };
-const { encodeRuntimeText } =
+const { encodeRuntimeText, parseRuntimeTextDescriptor } =
   runtimeTextUtilsModule as typeof import('../../src/app/i18n/runtime-text.utils.js');
 const { DiplomaticStatus } = diplomaticStatusEnumModule as {
   DiplomaticStatus: typeof import('../../src/app/models/diplomacy/diplomatic-status.js').DiplomaticStatus;
@@ -3438,6 +3439,36 @@ app.delete('/api/game/star-system-note', (req, res) => {
   return res.status(204).send();
 });
 
+app.get('/api/game/known-planets', (req, res) => {
+  const access = resolveAuthenticatedGameAccess(req);
+  if ('error' in access) return sendApiRouteError(res, access);
+  const { galaxy, playerId } = access;
+  const owners = new Map(galaxy.players.map(player => [player.playerId, player.playerName]));
+  const known: KnownPlanetDto[] = [];
+  for (const row of galaxy.stars) {
+    for (const system of row) {
+      for (const [z, planet] of system.planets.entries()) {
+        const ownerId = planet.info.ownerId;
+        const owned = ownerId === playerId;
+        const report = planet.lastReportData.get(playerId);
+        if (!owned && !report) continue;
+        // Foreign size and modifiers must come from the viewer's saved observation.
+        const { x, y } = system.coordinates;
+        known.push({
+          coordinates: { x, y, z }, system: system.name, name: planet.basicInfo.name,
+          type: planet.basicInfo.type, difficulty: planet.basicInfo.colonizationDifficulty,
+          owned, unoccupied: ownerId === null,
+          owner: ownerId === null ? null : owners.get(ownerId) ?? null,
+          turn: owned ? galaxy.currentTurn : report!.createdTurn,
+          size: owned ? planet.basicInfo.size : report!.size,
+          parameters: toPlanetaryParametersDto(owned ? planet.getEffectivePlanetaryParameters() : report!.planetaryParameters),
+        });
+      }
+    }
+  }
+  return res.json(known);
+});
+
 app.get('/api/game/client-galaxy', (req, res) => {
   const access = resolveAuthenticatedGameAccess(req);
   if ('error' in access) {
@@ -4352,6 +4383,23 @@ app.post('/api/game/technology-queue/helpers', (req, res) => {
   return res.status(200).json(response);
 });
 
+app.post('/api/game/drone-allocation', (req, res) => {
+  const access = resolveAuthenticatedGameAccess(req);
+  if ('error' in access) return sendApiRouteError(res, access);
+  const coords = parseBodyCoordinates(req.body);
+  const percent = parseBodyNonNegativeInt(req.body?.droneIndustryPercent);
+  if (!coords || percent === null || percent > 100) {
+    return res.status(400).json({ error: 'Invalid planet or industry percentage.' });
+  }
+  const planet = access.galaxy.stars[coords.y]?.[coords.x]?.planets[coords.z];
+  if (!planet || planet.info.ownerId !== access.playerId) {
+    return res.status(403).json({ error: 'Select an owned planet.' });
+  }
+  if (access.isProcessing) return res.status(409).json({ error: 'Turn in progress.' });
+  planet.rBDSFTQ.droneIndustryPercent = percent;
+  return res.json({ droneIndustryPercent: percent });
+});
+
 app.post('/api/game/power-consumption', (req, res) => {
   if (!currentGalaxy || currentGameOwnerId === null) {
     return res.status(404).json({ error: 'No active game.' });
@@ -4504,6 +4552,30 @@ app.get('/api/game/owned-planets', (req, res) => {
     toClientPlanetDtoFromClientPlanet(planet),
   );
   return res.status(200).json(response);
+});
+
+app.get('/api/game/latest-battle', (req, res) => {
+  const access = resolveAuthenticatedGamePlayer(req);
+  if ('error' in access) return sendApiRouteError(res, access);
+  const x = parseNonNegativeInt(req.query.x);
+  const y = parseNonNegativeInt(req.query.y);
+  const z = parseNonNegativeInt(req.query.z);
+  if (x === null || y === null || z === null) {
+    return res.status(400).json({ error: 'Invalid planet coordinates.' });
+  }
+  let latest: PlayerReport | undefined;
+  for (const report of access.player.reports) {
+    const source = report.sourceCoordinates;
+    // Stored report coordinates use one-based planet order.
+    if (report.reportType !== ReportType.FLEET_REPORT || !source ||
+        source.x !== x || source.y !== y || source.z !== z + 1) continue;
+    const key = parseRuntimeTextDescriptor(report.title)?.key;
+    if (key ? !key.startsWith('generated.battleReport.titles.')
+            : !/^(?:Shared )?Battle Report(?:\s|:|$)/i.test(report.title)) continue;
+    if (!latest || report.createdTurn > latest.createdTurn ||
+        (report.createdTurn === latest.createdTurn && report.reportId > latest.reportId)) latest = report;
+  }
+  return res.json(latest ? toPlayerReportDto(latest) : null);
 });
 
 app.get('/api/game/reports', (req, res) => {
@@ -9037,6 +9109,7 @@ function toClientPlanetDto(
       resources: toResourcesPackDto(clientPlanet.rBDSFTQ.resources),
       buildingsLevels: toBuildingLevelEntries(clientPlanet.rBDSFTQ.buildingsLevels),
       buildingsCurrentPowerConsumption: toBuildingPowerConsumptionEntries(clientPlanet),
+      droneIndustryPercent: clientPlanet.isOwnedByViewer ? clientPlanet.rBDSFTQ.droneIndustryPercent : undefined,
       fusionReactorStage: toFusionReactorStageEntry(clientPlanet),
       buildingsCurrentStructuralPoints: toBuildingStructuralPointsEntries(clientPlanet),
       defences: clientPlanet.rBDSFTQ.defences,

@@ -1,3 +1,5 @@
+import { LatestBattleComponent } from './latest-battle.component';
+import { formatGameNumber } from '../../../i18n/game-number';
 import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
 import { Router } from '@angular/router';
 import { GameStateService } from '../../../core/game-state.service';
@@ -28,7 +30,7 @@ type MiniPlanetTagVm = {
 
 @Component({
   selector: 'app-mini-planet-preview',
-  imports: [SpyLaunchDialogComponent, TooltipDirective, InfoPreviewComponent, I18nPipe],
+  imports: [LatestBattleComponent, SpyLaunchDialogComponent, TooltipDirective, InfoPreviewComponent, I18nPipe],
   templateUrl: './mini-planet-preview.component.html',
 })
 export class MiniPlanetPreviewComponent implements OnChanges {
@@ -395,22 +397,22 @@ export class MiniPlanetPreviewComponent implements OnChanges {
       `${this.i18n.t('generated.miniPlanet.rows.order')}: ${planet.basicInfo.order}`,
       `${this.i18n.t('generated.miniPlanet.rows.type')}: ${planet.basicInfo.type}`,
       `${this.i18n.t('generated.miniPlanet.rows.size')}: ${planet.basicInfo.size}`,
-      `${this.i18n.t('generated.miniPlanet.rows.colonizationDifficulty')}: ${planet.basicInfo.colonizationDifficulty}`,
+      `${this.i18n.t('generated.miniPlanet.rows.colonizationDifficulty')}: ${formatGameNumber(planet.basicInfo.colonizationDifficulty)}`,
     ].join('\n');
   }
 
   private buildPlanetParametersTooltip(report: ClientReportDataDto): string {
     const parameters = report.planetaryParameters;
     return [
-      `${this.i18n.t('generated.miniPlanet.rows.metal')}: ${parameters.metalModifier}`,
-      `${this.i18n.t('generated.miniPlanet.rows.crystal')}: ${parameters.crystalModifier}`,
-      `${this.i18n.t('generated.miniPlanet.rows.deuterium')}: ${parameters.deuteriumModifier}`,
-      `${this.i18n.t('generated.miniPlanet.rows.energyRes')}: ${parameters.energyModifierRES}`,
-      `${this.i18n.t('generated.miniPlanet.rows.energyNuclear')}: ${parameters.energyModifierNuclear}`,
-      `${this.i18n.t('generated.miniPlanet.rows.science')}: ${parameters.scienceModifier}`,
-      `${this.i18n.t('generated.miniPlanet.rows.industry')}: ${parameters.industryModifier}`,
-      `${this.i18n.t('generated.miniPlanet.rows.anomaliesAndNoise')}: ${parameters.anomaliesAndNoise}`,
-      `${this.i18n.t('generated.miniPlanet.rows.hyperspace')}: ${parameters.hyperspaceParameters}`,
+      `${this.i18n.t('generated.miniPlanet.rows.metal')}: ${formatGameNumber(parameters.metalModifier)}`,
+      `${this.i18n.t('generated.miniPlanet.rows.crystal')}: ${formatGameNumber(parameters.crystalModifier)}`,
+      `${this.i18n.t('generated.miniPlanet.rows.deuterium')}: ${formatGameNumber(parameters.deuteriumModifier)}`,
+      `${this.i18n.t('generated.miniPlanet.rows.energyRes')}: ${formatGameNumber(parameters.energyModifierRES)}`,
+      `${this.i18n.t('generated.miniPlanet.rows.energyNuclear')}: ${formatGameNumber(parameters.energyModifierNuclear)}`,
+      `${this.i18n.t('generated.miniPlanet.rows.science')}: ${formatGameNumber(parameters.scienceModifier)}`,
+      `${this.i18n.t('generated.miniPlanet.rows.industry')}: ${formatGameNumber(parameters.industryModifier)}`,
+      `${this.i18n.t('generated.miniPlanet.rows.anomaliesAndNoise')}: ${formatGameNumber(parameters.anomaliesAndNoise)}`,
+      `${this.i18n.t('generated.miniPlanet.rows.hyperspace')}: ${formatGameNumber(parameters.hyperspaceParameters)}`,
     ].join('\n');
   }
 
@@ -425,10 +427,10 @@ export class MiniPlanetPreviewComponent implements OnChanges {
     }
 
     const tooltip = hasDetailedResources
-      ? `${this.i18n.t('generated.miniPlanet.rows.metal')}: ${resources.metal}, ` +
-        `${this.i18n.t('generated.miniPlanet.rows.crystal')}: ${resources.crystal}, ` +
-        `${this.i18n.t('generated.miniPlanet.rows.deuterium')}: ${resources.deuterium}`
-      : `${this.i18n.t('generated.miniPlanet.rows.averageTotalResources')}: ${report.averageTotalResources}`;
+      ? `${this.i18n.t('generated.miniPlanet.rows.metal')}: ${formatGameNumber(resources.metal)}, ` +
+        `${this.i18n.t('generated.miniPlanet.rows.crystal')}: ${formatGameNumber(resources.crystal)}, ` +
+        `${this.i18n.t('generated.miniPlanet.rows.deuterium')}: ${formatGameNumber(resources.deuterium)}`
+      : `${this.i18n.t('generated.miniPlanet.rows.averageTotalResources')}: ${formatGameNumber(report.averageTotalResources)}`;
 
     return {
       label: this.i18n.t('generated.miniPlanet.tags.resources'),
@@ -446,9 +448,9 @@ export class MiniPlanetPreviewComponent implements OnChanges {
     return {
       label: this.i18n.t('generated.miniPlanet.tags.debris'),
       tooltip:
-        `${this.i18n.t('generated.miniPlanet.rows.metal')}: ${debris.metal}, ` +
-        `${this.i18n.t('generated.miniPlanet.rows.crystal')}: ${debris.crystal}, ` +
-        `${this.i18n.t('generated.miniPlanet.rows.deuterium')}: ${debris.deuterium}`,
+        `${this.i18n.t('generated.miniPlanet.rows.metal')}: ${formatGameNumber(debris.metal)}, ` +
+        `${this.i18n.t('generated.miniPlanet.rows.crystal')}: ${formatGameNumber(debris.crystal)}, ` +
+        `${this.i18n.t('generated.miniPlanet.rows.deuterium')}: ${formatGameNumber(debris.deuterium)}`,
     };
   }
 
@@ -462,7 +464,7 @@ export class MiniPlanetPreviewComponent implements OnChanges {
     if (!hasDetailedBuildings) {
       return {
         label: this.i18n.t('generated.miniPlanet.tags.buildings'),
-        tooltip: `${this.i18n.t('generated.miniPlanet.rows.averageBuildingLevel')}: ${report.averageBuildingLevel}`,
+        tooltip: `${this.i18n.t('generated.miniPlanet.rows.averageBuildingLevel')}: ${formatGameNumber(report.averageBuildingLevel)}`,
       };
     }
 
@@ -471,7 +473,7 @@ export class MiniPlanetPreviewComponent implements OnChanges {
       .join('\n');
 
     const tooltip = hasAverageBuildings
-      ? `${this.i18n.t('generated.miniPlanet.rows.averageBuildingLevel')}: ${report.averageBuildingLevel}\n${details}`
+      ? `${this.i18n.t('generated.miniPlanet.rows.averageBuildingLevel')}: ${formatGameNumber(report.averageBuildingLevel)}\n${details}`
       : details;
 
     return {
@@ -490,14 +492,14 @@ export class MiniPlanetPreviewComponent implements OnChanges {
     if (!hasDetailedTech) {
       return {
         label: this.i18n.t('generated.miniPlanet.tags.technology'),
-        tooltip: `${this.i18n.t('generated.miniPlanet.rows.averageTechnologyLevel')}: ${report.averageTechLevel}`,
+        tooltip: `${this.i18n.t('generated.miniPlanet.rows.averageTechnologyLevel')}: ${formatGameNumber(report.averageTechLevel)}`,
       };
     }
 
     const details = report.techLevels.map((entry) => `${entry.type}: ${entry.level}`).join('\n');
 
     const tooltip = hasAverageTech
-      ? `${this.i18n.t('generated.miniPlanet.rows.averageTechnologyLevel')}: ${report.averageTechLevel}\n${details}`
+      ? `${this.i18n.t('generated.miniPlanet.rows.averageTechnologyLevel')}: ${formatGameNumber(report.averageTechLevel)}\n${details}`
       : details;
 
     return {
@@ -591,7 +593,9 @@ export class MiniPlanetPreviewComponent implements OnChanges {
       return this.i18n.t('generated.miniPlanet.rows.empty');
     }
 
-    return JSON.stringify(queue);
+    return JSON.stringify(queue, (_, value) =>
+      typeof value === 'number' && Number.isFinite(value) ? Number(formatGameNumber(value)) : value);
+
   }
 
   private localizedDiplomaticStatus(status: DiplomaticStatus): string {

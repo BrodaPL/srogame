@@ -44,17 +44,17 @@
           </div>
           <div class="ship-stat">
             <span class="ship-stat__label">{{ 'encyclopedia.shared.stats.power' | t }}</span>
-            <span class="ship-stat__value">{{ building.powerConsumption }}</span>
+            <span class="ship-stat__value">{{ building.powerConsumption | gameNumber }}</span>
           </div>
           <div class="ship-stat">
             <span class="ship-stat__label">{{ 'encyclopedia.shared.stats.armor' | t }}</span>
-            <span class="ship-stat__value">{{ building.armor }}</span>
+            <span class="ship-stat__value">{{ building.armor | gameNumber }}</span>
           </div>
           <div class="ship-stat">
             <span class="ship-stat__label">{{
               'encyclopedia.shared.stats.damageMultiplier' | t
             }}</span>
-            <span class="ship-stat__value">{{ building.damageMultiplier }}</span>
+            <span class="ship-stat__value">{{ building.damageMultiplier | gameNumber }}</span>
           </div>
         </div>
 
@@ -103,7 +103,7 @@
                 src="images/icons/normal/metal.png"
                 [alt]="'encyclopedia.shared.resources.metal' | t"
               />
-              {{ building.basicCost.metal }}
+              {{ building.basicCost.metal | gameNumber }}
             </span>
             <span class="cost-chip cost-chip--crystal">
               <img
@@ -111,7 +111,7 @@
                 src="images/icons/normal/crystal.png"
                 [alt]="'encyclopedia.shared.resources.crystal' | t"
               />
-              {{ building.basicCost.crystal }}
+              {{ building.basicCost.crystal | gameNumber }}
             </span>
             <span class="cost-chip cost-chip--deuterium">
               <img
@@ -119,7 +119,7 @@
                 src="images/icons/normal/deuter.png"
                 [alt]="'encyclopedia.shared.resources.deuterium' | t"
               />
-              {{ building.basicCost.deuterium }}
+              {{ building.basicCost.deuterium | gameNumber }}
             </span>
           </div>
         </div>

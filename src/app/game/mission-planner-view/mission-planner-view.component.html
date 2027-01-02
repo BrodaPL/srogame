@@ -158,7 +158,7 @@
                   'missionPlanner.details.bomberHangars' | t
                 }}</span>
                 <span class="overview-stat__value"
-                  >{{ usedBombHangarCapacity() }} / {{ totalBomberHangarCapacity() }}</span
+                  >{{ usedBombHangarCapacity() | gameNumber }} / {{ totalBomberHangarCapacity() | gameNumber }}</span
                 >
               </div>
             </div>
@@ -310,7 +310,7 @@
                     'missionPlanner.travel.fuelReserve' | t
                   }}</span>
                   <span class="overview-stat__value mission-planner__fuel-value">
-                    <span>{{ fuelCostPreview() }}</span>
+                    <span>{{ fuelCostPreview() | gameNumber }}</span>
                     <img
                       class="mission-planner__fuel-icon"
                       [src]="resourceIcons.deuterium"
@@ -325,32 +325,32 @@
                   <span class="overview-stat__label">{{
                     'missionPlanner.travel.cargoUsed' | t
                   }}</span>
-                  <span class="overview-stat__value">{{ usedCargoCapacity() }}</span>
+                  <span class="overview-stat__value">{{ usedCargoCapacity() | gameNumber }}</span>
                 </div>
                 <div class="overview-stat">
                   <span class="overview-stat__label">{{
                     'missionPlanner.travel.cargoFree' | t
                   }}</span>
-                  <span class="overview-stat__value">{{ remainingCargoCapacity() }}</span>
+                  <span class="overview-stat__value">{{ remainingCargoCapacity() | gameNumber }}</span>
                 </div>
                 <div class="overview-stat">
                   <span class="overview-stat__label">{{
                     'missionPlanner.travel.hangarUsed' | t
                   }}</span>
-                  <span class="overview-stat__value">{{ usedHangarCapacity() }}</span>
+                  <span class="overview-stat__value">{{ usedHangarCapacity() | gameNumber }}</span>
                 </div>
                 <div class="overview-stat">
                   <span class="overview-stat__label">{{
                     'missionPlanner.travel.hangarTotal' | t
                   }}</span>
-                  <span class="overview-stat__value">{{ totalHangarCapacity() }}</span>
+                  <span class="overview-stat__value">{{ totalHangarCapacity() | gameNumber }}</span>
                 </div>
                 <div class="overview-stat">
                   <span class="overview-stat__label">{{
                     'missionPlanner.travel.bomberHangars' | t
                   }}</span>
                   <span class="overview-stat__value"
-                    >{{ usedBombHangarCapacity() }} / {{ totalBomberHangarCapacity() }}</span
+                    >{{ usedBombHangarCapacity() | gameNumber }} / {{ totalBomberHangarCapacity() | gameNumber }}</span
                   >
                 </div>
               </div>

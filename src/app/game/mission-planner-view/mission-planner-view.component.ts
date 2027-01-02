@@ -1,3 +1,4 @@
+import { GameNumberPipe } from '../../i18n/game-number.pipe';
 import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -128,7 +129,7 @@ const MISSION_REGISTRY = FleetMissionRegistry.createDefault();
 
 @Component({
   selector: 'app-mission-planner-view',
-  imports: [FormsModule, TopMenuComponent, MiniPlanetPreviewComponent, TooltipDirective, I18nPipe],
+  imports: [GameNumberPipe, FormsModule, TopMenuComponent, MiniPlanetPreviewComponent, TooltipDirective, I18nPipe],
   templateUrl: './mission-planner-view.component.html',
 })
 export class MissionPlannerViewComponent implements OnInit {

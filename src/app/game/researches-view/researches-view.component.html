@@ -158,7 +158,7 @@
         @for (technology of technologies; track technology.type; let isFirst = $first) {
           @let preview = researchPreview(technology);
           <article
-            class="research-tech-card"
+            class="research-tech-card" [class.economy-unavailable]="!preview.available"
             [attr.data-tutorial-id]="isFirst ? 'researches-primary-tech-card' : null"
           >
             <div class="research-tech-card__media">
@@ -266,12 +266,12 @@
                       [src]="resourceCostIconPath(cost.key)"
                       [alt]="cost.label"
                     />
-                    {{ cost.amount }}
+                    {{ cost.amount | gameNumber }}
                   </p>
                 }
               </div>
 
-              <span class="research-state" [class.ready]="preview.enabled">{{ preview.status }}</span>
+              <span class="research-state" [class.ready]="preview.available">{{ preview.status }}</span>
               <div class="research-actions">
                 <app-info-preview [label]="'common.economy.preview' | t: { name: technology.type }"
                   [text]="preview.text" [context]="selectedLabId(technology.type, 0)" />

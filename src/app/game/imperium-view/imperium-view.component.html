@@ -165,15 +165,15 @@
 
 
               <div class="imperium-view__planet-meta">
-                <span>{{ 'imperium.planets.stats.industry' | t }} {{ planetVm.powers.industryPower }} + {{ 'imperium.planets.stats.drone' | t }} {{ planetVm.powers.droneIndustryPower }} = {{ planetVm.powers.totalIndustryPower }}</span>
-                <span>{{ 'imperium.planets.stats.shipyard' | t }} {{ planetVm.powers.shipyardPower }}</span>
-                <span>{{ 'imperium.planets.stats.research' | t }} {{ planetVm.powers.researchPower }}</span>
+                <span>{{ 'imperium.planets.stats.industry' | t }} {{ planetVm.powers.industryPower | gameNumber }} + {{ 'imperium.planets.stats.drone' | t }} {{ planetVm.powers.droneIndustryPower | gameNumber }} = {{ planetVm.powers.totalIndustryPower | gameNumber }}</span>
+                <span>{{ 'imperium.planets.stats.shipyard' | t }} {{ planetVm.powers.shipyardPower | gameNumber }}</span>
+                <span>{{ 'imperium.planets.stats.research' | t }} {{ planetVm.powers.researchPower | gameNumber }}</span>
               </div>
 
               <div class="imperium-view__planet-meta">
-                <span>{{ 'imperium.planets.stats.shipRepair' | t }} {{ planetVm.powers.shipRepair }}</span>
-                <span>{{ 'imperium.planets.stats.industryRepair' | t }} {{ planetVm.powers.industryRepair }}</span>
-                <span>{{ 'imperium.planets.stats.droneRepair' | t }} {{ planetVm.powers.droneRepair }}</span>
+                <span>{{ 'imperium.planets.stats.shipRepair' | t }} {{ planetVm.powers.shipRepair | gameNumber }}</span>
+                <span>{{ 'imperium.planets.stats.industryRepair' | t }} {{ planetVm.powers.industryRepair | gameNumber }}</span>
+                <span>{{ 'imperium.planets.stats.droneRepair' | t }} {{ planetVm.powers.droneRepair | gameNumber }}</span>
               </div>
 
               <div class="imperium-view__queue-group imperium-view__queue-group--actions">

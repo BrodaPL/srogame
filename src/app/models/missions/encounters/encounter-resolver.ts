@@ -455,6 +455,16 @@ export class EncounterResolver {
       },
       reportContext: {
         createdTurn: arrivals[0].resolvedTurnNumber,
+        shipSources: {
+          attacker: arrivals.map(entry => ({
+            label: entry.owner?.playerName ?? attacker.playerName,
+            ships: ManyShips.countByType(entry.fleet.ships),
+          })),
+          defender: defenders.map(entry => ({
+            label: entry.owner?.playerName ?? defender.playerName,
+            ships: ManyShips.countByType(entry.ships),
+          })),
+        },
         sourceCoordinates: {
           x: targetPlanet.basicInfo.solarSystem.coordinates.x,
           y: targetPlanet.basicInfo.solarSystem.coordinates.y,

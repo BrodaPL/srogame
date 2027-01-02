@@ -1,3 +1,4 @@
+import { GameNumberPipe } from '../../i18n/game-number.pipe';
 import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -111,6 +112,7 @@ type ImperiumBuildingStatsVm = {
 @Component({
   selector: 'app-imperium-view',
   imports: [
+    GameNumberPipe,
     TopMenuComponent,
     ResourcesComponent,
     MiniPlanetPreviewComponent,
@@ -729,6 +731,7 @@ export class ImperiumViewComponent implements OnInit {
         energyEfficiency
       }),
       {
+        droneIndustryPercent: planet.objects.droneIndustryPercent,
         hasBuildingQueueWork: planet.objects.buildingQueue.length > 0,
         hasShipyardQueueWork: planet.objects.shipyardQueue.length > 0
       }

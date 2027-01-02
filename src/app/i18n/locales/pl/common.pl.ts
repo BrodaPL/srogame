@@ -1,4 +1,23 @@
 export const commonPl = {
+  gameplay: {
+    favourites: 'Ulubione',
+    battle: 'Ostatnia bitwa',
+    close: 'Zamknij',
+    turnNumber: 'Tura {{turn}}',
+    noBattle: 'Brak zapisanego raportu z bitwy na tej planecie.',
+    loadingBattle: 'Wczytywanie raportu…',
+    battleError: 'Nie udało się wczytać raportu.',
+    drones: 'Drony naprawcze',
+    droneShare: 'Udział mocy dronów dla stoczni',
+    droneHint: 'Gdy pracują obie kolejki, suwak dzieli moc dronów naprawczych między przemysł i stocznię. Gdy pracuje tylko jedna, dostaje całość. Ustawienie dotyczy tej planety.',
+    droneError: 'Nie udało się zapisać ustawienia dronów.',
+    power: 'Pobór',
+    purpose: 'Rola statku',
+    hull: 'Klasa kadłuba',
+    all: 'Wszystkie',
+    defaultSort: 'Domyślnie',
+    noMatches: 'Brak wyników dla tych filtrów.',
+  },
   economy: {
     preview: 'Podgląd · {{name}}',
     quantity: 'Liczba jednostek · {{name}}',

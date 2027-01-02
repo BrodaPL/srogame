@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EspionageReportGenerator } from '../../../generators/espionage-report-generator';
 import { BuildingBlueprintsFactory } from '../../../factories/building-blueprints.factory';
 import { ShipBlueprintsFactory } from '../../../factories/ship-blueprints.factory';
+import { SpaceBattleResolver } from '../../battles/space-battle-resolver';
 import { BuildingQueueEntry } from '../../buildings/building-queue-entry';
 import { DiplomaticStatus } from '../../diplomacy/diplomatic-status';
 import { DefenceType } from '../../enums/defence-type';
@@ -1435,7 +1436,11 @@ describe('resolvePhaseOneTurn battle integration', () => {
     expect(system.planets[1].rBDSFTQ.shipyardQueue[0]?.investedShipyardPower).toBe(53);
   });
 
-  it('keeps repair-drone production on industry when building and shipyard queues are both active', () => {
+  it.each([
+    { percent: 100, count: 1, industry: 61, shipyard: 52 },
+    { percent: 25, count: 4, industry: 61, shipyard: 55 },
+    { percent: 0, count: 4, industry: 60, shipyard: 56 },
+  ])('allocates $percent% of drone production to industry with both queues active', ({ percent, count, industry, shipyard }) => {
     const { galaxy, system } = createGalaxyWithPlayers(
       [],
       (solarSystem) => {
@@ -1464,7 +1469,8 @@ describe('resolvePhaseOneTurn battle integration', () => {
         dronePlanet.setBuildingLevel(BuildingType.ROBOTICS_FACTORY, 1);
         dronePlanet.setBuildingLevel(BuildingType.NANITE_FACTORY, 1);
         dronePlanet.setBuildingLevel(BuildingType.SHIPYARD, 1);
-        dronePlanet.rBDSFTQ.ships = manyShips({ type: ShipType.REPAIR_DRONE, amount: 1 });
+        dronePlanet.rBDSFTQ.droneIndustryPercent = percent;
+        dronePlanet.rBDSFTQ.ships = manyShips({ type: ShipType.REPAIR_DRONE, amount: count });
         dronePlanet.rBDSFTQ.buildingQueue.push(
           new BuildingQueueEntry(BuildingType.FUSION_REACTOR, 1, 0),
         );
@@ -1481,9 +1487,9 @@ describe('resolvePhaseOneTurn battle integration', () => {
     resolvePhaseOneTurn(galaxy);
 
     expect(system.planets[0].rBDSFTQ.buildingQueue[0]?.investedIndustryPower).toBe(60);
-    expect(system.planets[1].rBDSFTQ.buildingQueue[0]?.investedIndustryPower).toBe(61);
+    expect(system.planets[1].rBDSFTQ.buildingQueue[0]?.investedIndustryPower).toBe(industry);
     expect(system.planets[0].rBDSFTQ.shipyardQueue[0]?.investedShipyardPower).toBe(52);
-    expect(system.planets[1].rBDSFTQ.shipyardQueue[0]?.investedShipyardPower).toBe(52);
+    expect(system.planets[1].rBDSFTQ.shipyardQueue[0]?.investedShipyardPower).toBe(shipyard);
   });
 
   it('uses fusion reactor upkeep against turn income only and never spends stored deuterium', () => {
@@ -1599,6 +1605,7 @@ describe('resolvePhaseOneTurn battle integration', () => {
 
   it('does not auto-repair fresh battle damage in the same turn after fleet resolution', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
+    const battle = vi.spyOn(SpaceBattleResolver.prototype, 'resolve');
 
     const attackFleet = new Fleet(
       202,
@@ -1665,7 +1672,16 @@ describe('resolvePhaseOneTurn battle integration', () => {
     expect(
       ManyShips.damagedCountByType(system.planets[1].rBDSFTQ.ships).get(ShipType.TRANSPORTER) ?? 0,
     ).toBe(1);
-    expect(ManyShips.totalMissingHull(system.planets[1].rBDSFTQ.ships)).toBe(3);
+    // Compare against damage dealt before repairs, independently of weapon balance.
+    expect(battle).toHaveBeenCalledTimes(1);
+    const result = battle.mock.results[0];
+    if (result.type !== 'return') throw new Error('Expected a resolved battle');
+    const freshDamage = result.value.roundSummaries
+      .flatMap(round => round.shots)
+      .filter(shot => shot.side === 'attacker' && shot.targetShipType === ShipType.TRANSPORTER)
+      .reduce((total, shot) => total + shot.hullDamage, 0);
+    expect(freshDamage).toBeGreaterThan(0);
+    expect(ManyShips.totalMissingHull(system.planets[1].rBDSFTQ.ships)).toBe(freshDamage);
   });
 
   it('repairs allied idle fleets in orbit with the host planet shipyard power', () => {

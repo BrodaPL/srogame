@@ -1,3 +1,6 @@
+import { GameNumberPipe } from '../../i18n/game-number.pipe';
+import { ColonyControlsComponent } from '../ui/colony-controls.component';
+import { rememberColony, restoreColony } from '../ui/selected-colony';
 import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { finalize, timeout } from 'rxjs';
@@ -94,8 +97,10 @@ type BuildingQueueRowVm = {
 @Component({
   selector: 'app-buildings-view',
   imports: [
+    GameNumberPipe,
     TopMenuComponent,
     ResourcesComponent,
+    ColonyControlsComponent,
     PlanetPickerComponent,
     CdkDropList,
     CdkDrag,
@@ -226,7 +231,54 @@ export class BuildingsViewComponent implements OnInit {
   protected selectPlanet(planet: ClientPlanetDto): void {
     if (this.isBuildingQueueInteractionDisabled()) return;
     this.selectedPlanetId = this.planetId(planet);
+    rememberColony(this.playerSession.load(), planet);
     this.rebuildSelectedPlanetState();
+  }
+
+  protected powerError: string | null = null;
+  private powerUpdating = false;
+
+  protected powerLevels(building: Building): number[] {
+    const level = this.buildingLevel(building.type);
+    return building.powerConsumption > 0 && level > 0
+      ? Array.from({ length: level + 1 }, (_, step) => this.roundNumber(step * building.powerConsumption, 2))
+      : [];
+  }
+
+  protected currentPower(building: Building): number {
+    return this.buildingCurrentPowerByType.get(building.type) ?? this.maxBuildingPowerConsumption(building.type);
+  }
+
+  protected setPower(building: Building, select: HTMLSelectElement): void {
+    const planet = this.selectedPlanet();
+    const session = this.playerSession.load();
+    const value = Number(select.value);
+    const previous = this.currentPower(building);
+    if (!planet || !session || this.isBuildingQueueInteractionDisabled() || !this.powerLevels(building).includes(value)) {
+      select.value = String(previous);
+      return;
+    }
+    this.powerUpdating = true;
+    this.powerError = null;
+    this.gameApi.setBuildingPowerConsumption({
+      ...planet.coordinates, buildingType: building.type, currentPowerConsumption: value,
+    }, session.token).pipe(timeout(10000), finalize(() => {
+      this.powerUpdating = false;
+      this.cdr.markForCheck();
+    })).subscribe({
+      next: result => {
+        const entries = planet.objects.buildingsCurrentPowerConsumption;
+        const entry = entries.find(item => item.type === building.type);
+        if (entry) entry.currentPowerConsumption = result.currentPowerConsumption;
+        else entries.push({ type: building.type, currentPowerConsumption: result.currentPowerConsumption });
+        this.setBuildingCurrentPowerConsumption(building.type, result.currentPowerConsumption);
+        this.updateResourceDisplays();
+      },
+      error: error => {
+        select.value = String(previous);
+        this.powerError = resolveApiErrorMessage(this.i18n, error, this.i18n.t('planetView.errors.updatePowerConsumption'));
+      },
+    });
   }
 
   protected buildingLevel(buildingType: BuildingType): number {
@@ -289,7 +341,7 @@ export class BuildingsViewComponent implements OnInit {
       : busy ? this.i18n.t('buildings.preview.busy')
       : queued ? this.buildingBuildLabel(building)
       : this.isBuildingQueueFull() ? this.i18n.t('buildings.preview.full') : null;
-    const power = this.currentIndustryPower() + this.currentDroneProductionRouting().basePower;
+    const power = this.currentIndustryPower() + this.currentDroneProductionRouting('building').droneIndustryPower;
     const preview = buildingUpgradePreview(this.i18n, building, level, {
       stock: { metal: this.metalDisplay, crystal: this.crystalDisplay, deuterium: this.deuteriumDisplay },
       requirements: this.buildingRequirementRows(building),
@@ -405,7 +457,7 @@ export class BuildingsViewComponent implements OnInit {
   }
 
   protected isBuildingQueueInteractionDisabled(): boolean {
-    return this.buildingQueueMutationInFlight;
+    return this.buildingQueueMutationInFlight || this.powerUpdating;
   }
 
   protected buildingQueueCancelTitle(row: BuildingQueueRowVm): string {
@@ -531,7 +583,7 @@ export class BuildingsViewComponent implements OnInit {
       .subscribe({
         next: (ownedPlanets) => {
           this.ownedPlanets = [...ownedPlanets];
-          this.selectedPlanetId = ownedPlanets[0] ? this.planetId(ownedPlanets[0]) : null;
+          this.selectedPlanetId = restoreColony(session, ownedPlanets);
           this.rebuildSelectedPlanetState();
           this.tutorialService.autoOpenTutorial('buildingsView');
         },
@@ -548,6 +600,7 @@ export class BuildingsViewComponent implements OnInit {
     this.buildingQueueTypes.clear();
     this.techLevelsByType.clear();
     this.buildingStartErrorByType.clear();
+    this.powerError = null;
     this.buildingQueueActionError = null;
     this.buildingQueueMutationInFlight = false;
     this.selectedObjectDetails = null;
@@ -593,7 +646,7 @@ export class BuildingsViewComponent implements OnInit {
     this.updateResourceDisplays();
   }
 
-  private updateResourceDisplays(): void {
+  protected updateResourceDisplays(): void {
     this.previews.clear();
     const planet = this.selectedPlanet();
     if (!planet) {
@@ -878,7 +931,7 @@ export class BuildingsViewComponent implements OnInit {
       : Math.floor(shipyardPower * this.currentEnergyEfficiency());
   }
 
-  private currentDroneProductionRouting(): ReturnType<typeof routeRepairDroneProduction> {
+  private currentDroneProductionRouting(planned?: 'building' | 'shipyard'): ReturnType<typeof routeRepairDroneProduction> {
     const adaptiveTechnologyLevel = this.techLevel(TechnologyType.ADAPTIVE_TECHNOLOGY);
     const industryModifier = this.selectedPlanet()?.info.planetaryParameters.industryModifier ?? 1;
     const repairDroneCount =
@@ -892,8 +945,9 @@ export class BuildingsViewComponent implements OnInit {
         energyEfficiency: this.currentEnergyEfficiency(),
       }),
       {
-        hasBuildingQueueWork: (this.selectedPlanet()?.objects.buildingQueue?.length ?? 0) > 0,
-        hasShipyardQueueWork: (this.selectedPlanet()?.objects.shipyardQueue?.length ?? 0) > 0,
+        droneIndustryPercent: this.selectedPlanet()?.objects.droneIndustryPercent,
+        hasBuildingQueueWork: planned === 'building' || (this.selectedPlanet()?.objects.buildingQueue?.length ?? 0) > 0,
+        hasShipyardQueueWork: planned === 'shipyard' || (this.selectedPlanet()?.objects.shipyardQueue?.length ?? 0) > 0,
       },
     );
   }

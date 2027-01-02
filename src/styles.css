@@ -2610,3 +2610,22 @@ app-resources {
   font-size: 1.2rem;
   line-height: 1;
 }
+
+.mini-planet-compact app-latest-battle { grid-column: 1/-1; justify-self: start; }
+.game .economy-unavailable {
+  background: #171c22;
+  border-color: #ffffff10;
+}
+.game .economy-unavailable :is(.production-view__image-button, .buildings-view__image-button,
+  .research-tech-card__media, .planet-building-card__image-button) {
+  filter: grayscale(1) brightness(.66);
+}
+.game .economy-unavailable :is(.production-view__ship-main, .buildings-view__building-main,
+  .planet-building-card__main, .research-tech-card__main, .production-view__ship-costs,
+  .research-tech-card__cost, .buildings-view__building-cost, .planet-building-card__cost) {
+  filter: grayscale(1);
+  color: #a9b1bb;
+}
+.game .economy-unavailable :is(.build-status, .planet-order > span, .research-state) { color: #ffc098; }
+.game .economy-unavailable :is(.power-control, .planet-building-card__power-select) { color: #fff; }
+.game .build-status--ready, .game .planet-order > .ready { color: #83dcb1; }

@@ -36,23 +36,23 @@
         <div class="ship-stats">
           <div class="ship-stat">
             <span class="ship-stat__label">{{ 'encyclopedia.shared.stats.size' | t }}</span>
-            <span class="ship-stat__value">{{ defence.size }}</span>
+            <span class="ship-stat__value">{{ defence.size | gameNumber }}</span>
           </div>
           <div class="ship-stat">
             <span class="ship-stat__label">{{ 'encyclopedia.shared.stats.hull' | t }}</span>
-            <span class="ship-stat__value">{{ defence.hullPointsCapacity }}</span>
+            <span class="ship-stat__value">{{ defence.hullPointsCapacity | gameNumber }}</span>
           </div>
           <div class="ship-stat">
             <span class="ship-stat__label">{{ 'encyclopedia.shared.stats.critical' | t }}</span>
-            <span class="ship-stat__value">{{ defence.criticalThreshold }}%</span>
+            <span class="ship-stat__value">{{ defence.criticalThreshold | gameNumber }}%</span>
           </div>
           <div class="ship-stat">
             <span class="ship-stat__label">{{ 'encyclopedia.shared.stats.shield' | t }}</span>
-            <span class="ship-stat__value">{{ defence.shieldCapacity }}</span>
+            <span class="ship-stat__value">{{ defence.shieldCapacity | gameNumber }}</span>
           </div>
           <div class="ship-stat">
             <span class="ship-stat__label">{{ 'encyclopedia.shared.stats.armor' | t }}</span>
-            <span class="ship-stat__value">{{ defence.armor }}</span>
+            <span class="ship-stat__value">{{ defence.armor | gameNumber }}</span>
           </div>
           <div class="ship-stat">
             <span class="ship-stat__label">{{ 'encyclopedia.shared.stats.orbitFire' | t }}</span>
@@ -65,7 +65,7 @@
           <ul class="weapon-list" *ngIf="defence.weapons.length > 0; else noWeapons">
             <li class="weapon-item" *ngFor="let weapon of defence.weapons">
               <span class="weapon-chip">{{ weapon.type }}</span>
-              <span class="weapon-meta">{{ weapon.dmg }} dmg</span>
+              <span class="weapon-meta">{{ weapon.dmg | gameNumber }} dmg</span>
               <span class="weapon-meta">{{ weapon.shots }} shots</span>
             </li>
           </ul>
@@ -104,15 +104,15 @@
           <div class="cost-row">
             <span class="cost-chip">
               <img class="cost-icon" src="images/icons/normal/metal.png" [alt]="'encyclopedia.shared.resources.metal' | t" />
-              {{ defence.cost.metal }}
+              {{ defence.cost.metal | gameNumber }}
             </span>
             <span class="cost-chip cost-chip--crystal">
               <img class="cost-icon" src="images/icons/normal/crystal.png" [alt]="'encyclopedia.shared.resources.crystal' | t" />
-              {{ defence.cost.crystal }}
+              {{ defence.cost.crystal | gameNumber }}
             </span>
             <span class="cost-chip cost-chip--deuterium">
               <img class="cost-icon" src="images/icons/normal/deuter.png" [alt]="'encyclopedia.shared.resources.deuterium' | t" />
-              {{ defence.cost.deuterium }}
+              {{ defence.cost.deuterium | gameNumber }}
             </span>
           </div>
         </div>

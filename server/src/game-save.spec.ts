@@ -119,6 +119,15 @@ describe('game-save', () => {
     }
   });
 
+  it('round-trips the planet drone allocation and preserves industry priority in older saves', () => {
+    const save = buildTestSave();
+    const data = save.galaxy.stars[0][0].planets[0].rBDSFTQ;
+    expect(data.droneIndustryPercent).toBe(35);
+    expect(hydrateGameSave(save).galaxy.stars[0][0].planets[0].rBDSFTQ.droneIndustryPercent).toBe(35);
+    delete data.droneIndustryPercent;
+    expect(hydrateGameSave(save).galaxy.stars[0][0].planets[0].rBDSFTQ.droneIndustryPercent).toBe(100);
+  });
+
   it('hydrates a saved game back into runtime objects with restored links', () => {
     const save = buildTestSave();
     const hydrated = hydrateGameSave(save);
@@ -337,6 +346,7 @@ function buildTestSave() {
 
   const planet = system.planets[0];
   planet.basicInfo.name = 'Helios Prime';
+  planet.rBDSFTQ.droneIndustryPercent = 35;
   planet.info.ownerId = 1;
   planet.info.planetaryParameters = new PlanetaryParameters(1.2, 0.9, 1.1, 1, 1, 0.8, 1.3, 0.7, 1.4);
   planet.rBDSFTQ.resources = new ResourcesPack(123, 45, 6);

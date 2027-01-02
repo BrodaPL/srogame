@@ -364,6 +364,7 @@ Galaxy and planet reads:
 Planet/system mutations:
 - `/api/game/star-system-note`
 - `/api/game/power-consumption`
+- `POST /api/game/drone-allocation` saves the owned planet's integer industry percentage (0–100).
 - `/api/game/fusion-reactor-stage`
 - `/api/game/abandon-planet`
 - `/api/game/sensor-phalanx/capabilities`
@@ -465,8 +466,11 @@ Bot runtime ownership note:
 - `src/app/models/turns/phase-one-turn-resolver.ts` now also owns the human-facing alert layer for shared hostile awareness: it still forwards copied hostile battle/bombardment reports to human `ALLIED` / `PEACE` contacts, and now also adds aggregated same-turn system-mail alerts for hostile `ATTACK` / `BOMBARD` / `SIEGE` events plus direct victim-only `Espionage alert` mail that does not enter shared coalition awareness
 
 Reports and tutorials:
+- `GET /api/game/known-planets` supplies the Galactic View catalogue from the viewer's colonies and recorded observations. Use `src/app/game/galactic-view/known-planets.component.*` for filtering, numeric sorting and map selection.
+- `GET /api/game/latest-battle` selects the viewer's newest direct or shared battle by planet, turn and report ID. The mini preview's `latest-battle.component.ts` requests it on demand. Client coordinates use zero-based z, report metadata uses planet order.
 - `/api/game/reports`
 - `/api/game/reports/read`
+- `/api/game/reports/favourite`
 - `/api/game/reports/delete`
 - `/api/game/mail`
 - `/api/game/mail/messages/read`
@@ -833,6 +837,10 @@ Shared game UI and construction previews
 - `src/app/game/ui/planet-picker.component.*` and `economy-layout.css` provide the shared colony selector and responsive layout for Buildings and Production. The parent owns selection and pending commands. Defence uses Production in forced defence mode. Compact summaries come from `src/app/game/ui/mini-planet-preview/`.
 - `src/app/game/ui/investment-preview.ts` builds the decision, localized summary and detailed cost rows for Buildings, Planet, Production and Research. The calling view supplies queue and ownership checks, local resource data and power. Research uses the main lab's stock and sums assigned lab power. The server validates commands.
 - `src/app/game/ui/planet-attention.ts` maps warning identifiers to tone and planet tab for Imperium and Planet. Idle research links open Research. Empire cards link to the selected planet's queues and keep extended details and abandonment confirmation under the disclosure.
+- `src/app/game/ui/selected-colony.ts` remembers an owned planet in browser storage per account, game and player. Buildings, Production, Defence and Planet share this preference. `colony-controls.component.ts` handles drone allocation and the shortcut to Planet's trade offers.
+- `src/app/models/turns/repair-drone-production.ts` splits whole production power between active queues for UI estimates, turn resolution and V2 snapshots. `server/src/game-save.ts` persists `rBDSFTQ.droneIndustryPercent` per planet. Missing values default to 100. A single working queue receives all production power. Repair rules are independent.
+- `src/app/models/missions/encounters/encounter-resolver.ts` passes coalition ship sources to `src/app/models/battles/space-battle-resolver.ts`. Round loss attribution must stay consistent with survivor distribution. Defence losses are listed separately. Older stored report bodies retain their original detail.
+- `src/app/i18n/game-number.ts` and `game-number.pipe.ts` format display values to at most two decimal places. Preserve full precision in models and sort keys.
 
 Add or change a game route:
 - `src/app/app.routes.ts`

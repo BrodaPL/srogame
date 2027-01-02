@@ -56,10 +56,10 @@
   @if (activeFleet(); as fleet) {
     <div class="overview-stats">
       <div class="overview-stat">
-        <span class="overview-stat__label">{{ 'operations.card.currentPosition' | t }}</span>
-        <span class="overview-stat__value">{{ currentLocationPlanetName(fleet) }}</span>
+        <span class="overview-stat__label">{{ 'operations.card.destination' | t }}</span>
+        <span class="overview-stat__value">{{ destinationPlanetName(fleet) }}</span>
         <span class="overview-muted fleet-operation-card__coordinate-line">
-          @for (segment of currentLocationSegments(fleet); track $index) {
+          @for (segment of destinationSegments(fleet); track $index) {
             @if ($index > 0) {
               <span class="fleet-operation-card__coordinate-arrow">-></span>
             }
@@ -90,10 +90,10 @@
         </span>
       </div>
       <div class="overview-stat">
-        <span class="overview-stat__label">{{ 'operations.card.destination' | t }}</span>
-        <span class="overview-stat__value">{{ destinationPlanetName(fleet) }}</span>
+        <span class="overview-stat__label">{{ 'operations.card.currentPosition' | t }}</span>
+        <span class="overview-stat__value">{{ currentLocationPlanetName(fleet) }}</span>
         <span class="overview-muted fleet-operation-card__coordinate-line">
-          @for (segment of destinationSegments(fleet); track $index) {
+          @for (segment of currentLocationSegments(fleet); track $index) {
             @if ($index > 0) {
               <span class="fleet-operation-card__coordinate-arrow">-></span>
             }
@@ -132,12 +132,12 @@
       </div>
       <div class="overview-stat">
         <span class="overview-stat__label">{{ 'operations.card.fuel' | t }}</span>
-        <span class="overview-stat__value">{{ fleet.fuelCost }}</span>
+        <span class="overview-stat__value">{{ numberLabel(fleet.fuelCost) }}</span>
       </div>
       <div class="overview-stat">
         <span class="overview-stat__label">{{ 'operations.card.cargo' | t }}</span>
         <span class="overview-stat__value"
-          >{{ fleet.usedCargoCapacity }} / {{ fleet.totalCargoCapacity }}</span
+          >{{ numberLabel(fleet.usedCargoCapacity) }} / {{ numberLabel(fleet.totalCargoCapacity) }}</span
         >
       </div>
     </div>
@@ -175,10 +175,10 @@
   } @else if (resolvedOperation; as operation) {
     <div class="overview-stats">
       <div class="overview-stat">
-        <span class="overview-stat__label">{{ 'operations.card.origin' | t }}</span>
-        <span class="overview-stat__value">{{ operationOriginName(operation) }}</span>
+        <span class="overview-stat__label">{{ 'operations.card.target' | t }}</span>
+        <span class="overview-stat__value">{{ operationTargetName(operation) }}</span>
         <span class="overview-muted fleet-operation-card__coordinate-line">
-          @for (segment of operationOriginSegments(operation); track $index) {
+          @for (segment of operationTargetSegments(operation); track $index) {
             <span
               class="fleet-operation-card__coordinate-segment"
               [attr.data-relation]="segment.relation"
@@ -206,10 +206,10 @@
         </span>
       </div>
       <div class="overview-stat">
-        <span class="overview-stat__label">{{ 'operations.card.target' | t }}</span>
-        <span class="overview-stat__value">{{ operationTargetName(operation) }}</span>
+        <span class="overview-stat__label">{{ 'operations.card.origin' | t }}</span>
+        <span class="overview-stat__value">{{ operationOriginName(operation) }}</span>
         <span class="overview-muted fleet-operation-card__coordinate-line">
-          @for (segment of operationTargetSegments(operation); track $index) {
+          @for (segment of operationOriginSegments(operation); track $index) {
             <span
               class="fleet-operation-card__coordinate-segment"
               [attr.data-relation]="segment.relation"

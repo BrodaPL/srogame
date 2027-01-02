@@ -1,3 +1,4 @@
+import { GameNumberPipe } from '../../i18n/game-number.pipe';
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize, timeout } from 'rxjs';
@@ -92,6 +93,7 @@ type ResearchQueueRowVm = {
 @Component({
   selector: 'app-researches-view',
   imports: [
+    GameNumberPipe,
     TopMenuComponent,
     MiniPlanetPreviewComponent,
     FormsModule,
@@ -347,7 +349,18 @@ export class ResearchesViewComponent implements OnInit {
       paid: !!queued,
       duration,
     });
-    return { ...result, duration, power, text: result.text + '\n' + this.technologyDescription(technology) };
+    const available = lab ? result.enabled : this.labOptionsForSlot(technology.type, 0).some(option =>
+      this.canFundAt(option, technology, level));
+    return { ...result, available, duration, power, text: result.text + '\n' + this.technologyDescription(technology) };
+  }
+
+  private canFundAt(lab: ResearchLabVm, technology: Technology, level: number): boolean {
+    const cost = technology.getCostForLevel(level);
+    const stock = lab.planet.objects.resources;
+    return !lab.isBusy && stock.metal >= cost.metal && stock.crystal >= cost.crystal &&
+      stock.deuterium >= cost.deuterium &&
+      technology.buildingRequirements.every(r => this.buildingLevel(lab.planet, r.building) >= Math.ceil(level * r.level)) &&
+      technology.techRequirements.every(r => this.currentTechnologyLevel(r.tech) >= Math.ceil(level * r.level));
   }
 
   private labStock(planet: ClientPlanetDto): StockDisplays {

@@ -1,3 +1,4 @@
+import { formatMetricText } from '../../i18n/game-number';
 import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { Router } from '@angular/router';
 import { finalize } from 'rxjs';
@@ -56,7 +57,7 @@ export class ReportsViewComponent implements OnInit {
     (reportType) => reportType !== ReportType.MESSAGE,
   );
   protected readonly allTab = 'All';
-  protected activeTab: ReportType | 'All' = 'All';
+  protected activeTab: ReportType | 'All' | 'Favourites' = 'All';
   protected isLoading = false;
   protected isDeleting = false;
   protected favouriteUpdatingReportId: number | null = null;
@@ -88,14 +89,15 @@ export class ReportsViewComponent implements OnInit {
     const reports =
       this.activeTab === this.allTab
         ? this.reports
-        : this.reports.filter((report) => report.reportType === this.activeTab);
+        : this.reports.filter(report => this.isReportVisible(report));
 
     return [...reports].sort(
       (left, right) => right.createdTurn - left.createdTurn || right.reportId - left.reportId,
     );
   }
 
-  protected reportTypeCount(reportType: ReportType | 'All'): number {
+  protected reportTypeCount(reportType: ReportType | 'All' | 'Favourites'): number {
+    if (reportType === 'Favourites') return this.reports.filter(report => report.isFavourite).length;
     if (reportType === this.allTab) {
       return this.reports.length;
     }
@@ -115,11 +117,12 @@ export class ReportsViewComponent implements OnInit {
     return report instanceof EspionageReportData ? report : null;
   }
 
-  protected reportTabLabel(reportType: ReportType | 'All'): string {
+  protected reportTabLabel(reportType: ReportType | 'All' | 'Favourites'): string {
     if (reportType === this.allTab) {
       return this.i18n.t('communications.reports.tabs.all');
     }
 
+    if (reportType === 'Favourites') return this.i18n.t('common.gameplay.favourites');
     return this.reportTypeLabel(reportType);
   }
 
@@ -164,7 +167,7 @@ export class ReportsViewComponent implements OnInit {
     return status ? `${ownerName} (${this.localizedDiplomaticStatus(status)})` : ownerName;
   }
 
-  protected setActiveTab(reportType: ReportType | 'All'): void {
+  protected setActiveTab(reportType: ReportType | 'All' | 'Favourites'): void {
     this.activeTab = reportType;
     this.actionError = null;
 
@@ -174,7 +177,7 @@ export class ReportsViewComponent implements OnInit {
     }
   }
 
-  protected isTabActive(reportType: ReportType | 'All'): boolean {
+  protected isTabActive(reportType: ReportType | 'All' | 'Favourites'): boolean {
     return this.activeTab === reportType;
   }
 
@@ -257,6 +260,10 @@ export class ReportsViewComponent implements OnInit {
           }
 
           existingReport.setFavourite(mappedReport.isFavourite);
+          if (this.selectedReportId === report.reportId && !this.isReportVisible(existingReport)) {
+            this.selectedReportId = this.visibleReports()[0]?.reportId ?? null;
+            this.resetPreview();
+          }
           if (existingReport.isFavourite) {
             this.selectedReportIds.delete(existingReport.reportId);
           }
@@ -695,7 +702,7 @@ export class ReportsViewComponent implements OnInit {
       /\n\s*\n/,
     );
     const metadataRows = this.parsePlainReportRows(metadataBlock.split('\n'));
-    const bodyLines = bodyBlocks.join('\n\n').split('\n');
+    const bodyLines = formatMetricText(bodyBlocks.join('\n\n')).split('\n');
     return {
       metadataRows,
       bodySections: this.parsePlainReportBodySections(bodyLines),
@@ -707,6 +714,7 @@ export class ReportsViewComponent implements OnInit {
   }
 
   private isReportVisible(report: PlayerReport): boolean {
+    if (this.activeTab === 'Favourites') return report.isFavourite;
     return this.activeTab === this.allTab || report.reportType === this.activeTab;
   }
 
@@ -840,7 +848,7 @@ export class ReportsViewComponent implements OnInit {
 
     return value.toLocaleString('en-US', {
       minimumFractionDigits: 0,
-      maximumFractionDigits: 1,
+      maximumFractionDigits: 2,
     });
   }
 

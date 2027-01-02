@@ -1,3 +1,4 @@
+import { GameNumberPipe } from '../../i18n/game-number.pipe';
 import { ChangeDetectorRef, Component, EventEmitter, HostListener, Input, NgZone, OnChanges, Output, SimpleChanges } from '@angular/core';
 import { I18nPipe } from '../../i18n/i18n.pipe';
 
@@ -26,7 +27,7 @@ export interface PlanetObjectDetailDialogData {
 
 @Component({
   selector: 'app-planet-object-dialog',
-  imports: [I18nPipe],
+  imports: [GameNumberPipe, I18nPipe],
   templateUrl: './planet-object-dialog.component.html',
   styleUrl: './planet-object-dialog.component.css'
 })

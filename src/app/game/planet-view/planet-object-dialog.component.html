@@ -51,7 +51,7 @@
                       [class.planet-object-dialog__row-value--bad]="row.tone === 'bad'"
                       [class.planet-object-dialog__row-value--muted]="row.tone === 'muted'"
                     >
-                      {{ row.value }}
+                      {{ row.value | gameNumber }}
                     </span>
                   </div>
                 }

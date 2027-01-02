@@ -1,3 +1,7 @@
+import { formatGameNumber } from '../../i18n/game-number';
+import { GameNumberPipe } from '../../i18n/game-number.pipe';
+import { ColonyControlsComponent } from '../ui/colony-controls.component';
+import { rememberColony } from '../ui/selected-colony';
 import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
 import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -169,8 +173,10 @@ type ResearchQueueRowVm = {
 @Component({
   selector: 'app-planet-view',
   imports: [
+    GameNumberPipe,
     TopMenuComponent,
     ResourcesComponent,
+    ColonyControlsComponent,
     FormsModule,
     CdkDropList,
     CdkDrag,
@@ -952,7 +958,7 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
       : busy ? this.i18n.t('buildings.preview.busy')
       : queued ? this.buildingBuildLabel(building)
       : this.isBuildingQueueFull() ? this.i18n.t('buildings.preview.full') : null;
-    const power = this.currentIndustryPower() + this.currentDroneProductionRouting().basePower;
+    const power = this.currentIndustryPower() + this.currentDroneProductionRouting('building').droneIndustryPower;
     const preview = buildingUpgradePreview(this.i18n, building, level, {
       stock: { metal: this.metalDisplay, crystal: this.crystalDisplay, deuterium: this.deuteriumDisplay },
       requirements: this.buildingRequirementRows(building),
@@ -1510,7 +1516,7 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
   protected defencePreview(defence: Defence) {
     const amount = this.defenceAmount(defence.type);
     return this.orderPreview(defence, amount, this.defenceRequirementRows(defence),
-      amount !== null && this.wouldExceedBombDepotCapacity(defence.type, amount));
+      this.wouldExceedBombDepotCapacity(defence.type, amount ?? 1));
   }
 
   private projectedShipyardPower = 0;
@@ -2294,7 +2300,7 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
 
   protected tradePortOfferModifierLabel(offer: TradePortOfferDto): string {
     return this.i18n.t('planetView.trade.modifier', {
-      value: `${offer.costModifierPercent >= 0 ? '+' : ''}${offer.costModifierPercent}`,
+      value: `${offer.costModifierPercent >= 0 ? '+' : ''}${formatGameNumber(offer.costModifierPercent)}`,
     });
   }
 
@@ -3140,13 +3146,20 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
             }
 
             this.planet = planet;
+            rememberColony(session, planet);
             this.ownedPlanets = this.sortOwnedPlanets(ownedPlanets);
             this.activeFleets = [...activeFleets];
             this.applyPlanetOperations(planetOperations, session.token);
             this.coordinatesLabel = `${planet.coordinates.x}:${planet.coordinates.y}:${planet.coordinates.z}`;
             this.shipAmountInputs.clear();
             this.rebuildPlanetState();
-            this.tutorialService.autoOpenTutorial('planetView');
+            if (this.route.snapshot.queryParamMap.get('trade') === '1' && this.hasTradePort()) {
+              this.openTradePortDialog();
+              void this.router.navigate([], { relativeTo: this.route, queryParamsHandling: 'merge',
+                queryParams: { trade: null }, replaceUrl: true });
+            } else {
+              this.tutorialService.autoOpenTutorial('planetView');
+            }
             this.cdr.markForCheck();
           } catch {
             this.loadError = this.i18n.t('planetView.errors.processData');
@@ -3365,7 +3378,7 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
     }
   }
 
-  private updateResourceDisplays(): void {
+  protected updateResourceDisplays(): void {
     this.previews.clear();
     if (!this.planet) {
       this.metalDisplay = null;
@@ -3425,9 +3438,8 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
     };
     this.energyTooltip = this.energyPenaltyTooltip(energy.available, energy.used);
 
-    // Idle drones join the shipyard only if the construction queue has no work.
     this.projectedShipyardPower = this.currentBaseShipyardPower() +
-      (this.planet.objects.buildingQueue.length === 0 ? this.currentDroneProductionRouting().basePower : 0);
+      this.currentDroneProductionRouting('shipyard').droneShipyardPower;
     this.powersDisplay = {
       industryPower: this.currentIndustryPower(),
       droneIndustryPower: this.currentDroneIndustryPower(),
@@ -4003,7 +4015,7 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
     return Math.max(0, Math.floor(shipyardPower * this.currentEnergyEfficiency()));
   }
 
-  private currentDroneProductionRouting(): ReturnType<typeof routeRepairDroneProduction> {
+  private currentDroneProductionRouting(planned?: 'building' | 'shipyard'): ReturnType<typeof routeRepairDroneProduction> {
     const adaptiveTechnologyLevel = this.techLevel(TechnologyType.ADAPTIVE_TECHNOLOGY);
     const industryModifier = this.planet?.info.planetaryParameters.industryModifier ?? 1;
     const repairDroneCount =
@@ -4017,8 +4029,9 @@ export class PlanetViewComponent implements OnInit, OnDestroy {
         energyEfficiency: this.currentEnergyEfficiency(),
       }),
       {
-        hasBuildingQueueWork: (this.planet?.objects.buildingQueue?.length ?? 0) > 0,
-        hasShipyardQueueWork: (this.planet?.objects.shipyardQueue?.length ?? 0) > 0,
+        droneIndustryPercent: this.planet?.objects.droneIndustryPercent,
+        hasBuildingQueueWork: planned === 'building' || (this.planet?.objects.buildingQueue?.length ?? 0) > 0,
+        hasShipyardQueueWork: planned === 'shipyard' || (this.planet?.objects.shipyardQueue?.length ?? 0) > 0,
       },
     );
   }

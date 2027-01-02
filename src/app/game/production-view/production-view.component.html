@@ -27,6 +27,11 @@
           [energyTooltip]="energyTooltip"
           [powers]="powersDisplay"
         ></app-resources>
+        @for (controlPlanet of [planet]; track controlPlanet) {
+          <app-colony-controls [planet]="controlPlanet"
+            [disabled]="isShipyardQueueInteractionDisabled()"
+            (allocationChanged)="updateResourceDisplays()" />
+        }
       </div>
 
       <div class="game-dashboard__main">
@@ -169,10 +174,38 @@
             </div>
           </div>
 
+          <div class="production-controls">
+            @if (currentMode() === 's') {
+              <label>{{ 'common.gameplay.purpose' | t }}
+                <select [(ngModel)]="purposeFilter">
+                  <option value="">{{ 'common.gameplay.all' | t }}</option>
+                  @for (purpose of purposes; track purpose) { <option [value]="purpose">{{ purpose }}</option> }
+                </select>
+              </label>
+            }
+            <label>{{ 'common.gameplay.hull' | t }}
+              <select [(ngModel)]="hullFilter">
+                <option value="">{{ 'common.gameplay.all' | t }}</option>
+                @for (hull of hullOptions(); track hull) { <option [value]="hull">{{ hull }}</option> }
+              </select>
+            </label>
+            <label>{{ 'imperium.planets.sort' | t }}
+              <select [(ngModel)]="sortKey">
+                <option value="default">{{ 'common.gameplay.defaultSort' | t }}</option>
+                <option value="name">{{ 'imperium.planets.sortOptions.name' | t }}</option>
+                @if (currentMode() === 's') {
+                  <option value="purpose">{{ 'common.gameplay.purpose' | t }}</option>
+                }
+                <option value="hull">{{ 'common.gameplay.hull' | t }}</option>
+                <option value="cost">{{ 'buildings.preview.cost' | t }}</option>
+              </select>
+            </label>
+          </div>
           @if (currentMode() === 's') {
             <div class="production-view__ship-list">
-              @for (ship of shipBlueprints; track ship.type; let isFirst = $first) {
-                <article
+              @for (ship of visibleShips(); track ship.type; let isFirst = $first) {
+                @let decision = shipPreview(ship);
+                <article [class.economy-unavailable]="!decision.available"
                   class="production-view__ship-row"
                   [attr.data-tutorial-id]="isFirst ? 'production-primary-row' : null"
                 >
@@ -226,7 +259,7 @@
                             [class.game-dashboard__cost-chip--insufficient]="!cost.isEnough"
                           >
                             <img class="game-dashboard__cost-chip-icon" [src]="resourceCostIconPath(cost.label)" [alt]="costName(cost.label)" />
-                            {{ cost.amount }}
+                            {{ cost.amount | gameNumber }}
                           </span>
                         }
                       </div>
@@ -250,15 +283,14 @@
                               [src]="resourceCostIconPath(cost.label)"
                               [alt]="costName(cost.label)"
                             />
-                            {{ cost.amount === null ? '--' : cost.amount }}
+                            {{ (cost.amount === null ? '--' : cost.amount) | gameNumber }}
                           </span>
                         }
                       </div>
                     </div>
                   </div>
 
-                  @let decision = shipPreview(ship);
-                  <span class="build-status" [class.build-status--ready]="decision.enabled"
+                  <span class="build-status" [class.build-status--ready]="decision.available"
                     [appTooltip]="decision.text">{{ decision.status }}</span>
 
                   <div class="production-view__ship-action">
@@ -292,12 +324,15 @@
                     }
                   </div>
                 </article>
+              } @empty {
+                <p class="overview-empty">{{ 'common.gameplay.noMatches' | t }}</p>
               }
             </div>
           } @else {
             <div class="production-view__ship-list">
-              @for (defence of defenceBlueprints; track defence.type; let isFirst = $first) {
-                <article
+              @for (defence of visibleDefences(); track defence.type; let isFirst = $first) {
+                @let decision = defencePreview(defence);
+                <article [class.economy-unavailable]="!decision.available"
                   class="production-view__ship-row"
                   [attr.data-tutorial-id]="isFirst ? 'production-primary-row' : null"
                 >
@@ -371,7 +406,7 @@
                             [class.game-dashboard__cost-chip--insufficient]="!cost.isEnough"
                           >
                             <img class="game-dashboard__cost-chip-icon" [src]="resourceCostIconPath(cost.label)" [alt]="costName(cost.label)" />
-                            {{ cost.amount }}
+                            {{ cost.amount | gameNumber }}
                           </span>
                         }
                       </div>
@@ -395,15 +430,14 @@
                               [src]="resourceCostIconPath(cost.label)"
                               [alt]="costName(cost.label)"
                             />
-                            {{ cost.amount === null ? '--' : cost.amount }}
+                            {{ (cost.amount === null ? '--' : cost.amount) | gameNumber }}
                           </span>
                         }
                       </div>
                     </div>
                   </div>
 
-                  @let decision = defencePreview(defence);
-                  <span class="build-status" [class.build-status--ready]="decision.enabled"
+                  <span class="build-status" [class.build-status--ready]="decision.available"
                     [appTooltip]="decision.text">{{ decision.status }}</span>
 
                   <div class="production-view__ship-action">
@@ -437,6 +471,8 @@
                     }
                   </div>
                 </article>
+              } @empty {
+                <p class="overview-empty">{{ 'common.gameplay.noMatches' | t }}</p>
               }
             </div>
           }

@@ -568,6 +568,7 @@ function createPlanetTurnSnapshot(
       difficultyMultiplier: botDifficultyMultiplier,
     }),
     {
+      droneIndustryPercent: planet.rBDSFTQ.droneIndustryPercent,
       hasBuildingQueueWork: planet.rBDSFTQ.buildingQueue.length > 0,
       hasShipyardQueueWork: planet.rBDSFTQ.shipyardQueue.length > 0,
     },

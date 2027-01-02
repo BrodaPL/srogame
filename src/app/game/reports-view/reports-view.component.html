@@ -31,7 +31,13 @@
           <span class="badge">{{ reportTypeCount(allTab) }}</span>
         </button>
 
-        @for (reportType of reportTypes; track reportType) {
+        <button type="button" class="reports-view__tab"
+        [class.reports-view__tab--active]="isTabActive('Favourites')"
+        (click)="setActiveTab('Favourites')">
+        ★ {{ 'common.gameplay.favourites' | t }}
+        <span class="badge">{{ reportTypeCount('Favourites') }}</span>
+      </button>
+      @for (reportType of reportTypes; track reportType) {
           <button
             class="reports-view__tab"
             type="button"
@@ -106,10 +112,10 @@
                         [class.reports-view__favourite-button--active]="report.isFavourite"
                         [disabled]="favouriteUpdatingReportId === report.reportId"
                         [appTooltip]="favouriteTooltip(report.isFavourite)"
-                        [attr.aria-label]="favouriteAriaLabel(report.isFavourite)"
+                        [attr.aria-pressed]="report.isFavourite" [attr.aria-label]="favouriteAriaLabel(report.isFavourite)"
                         (click)="toggleReportFavourite(report, $event)"
                       >
-                        {{ report.isFavourite ? '?' : '?' }}
+                        {{ report.isFavourite ? '★' : '☆' }}
                       </button>
                       <h4>{{ reportTitle(report) }}</h4>
                     </div>
@@ -162,10 +168,10 @@
                   [class.reports-view__favourite-button--active]="report.isFavourite"
                   [disabled]="favouriteUpdatingReportId === report.reportId"
                   [appTooltip]="favouriteTooltip(report.isFavourite)"
-                  [attr.aria-label]="favouriteAriaLabel(report.isFavourite)"
+                  [attr.aria-pressed]="report.isFavourite" [attr.aria-label]="favouriteAriaLabel(report.isFavourite)"
                   (click)="toggleReportFavourite(report, $event)"
                 >
-                  {{ report.isFavourite ? '?' : '?' }}
+                  {{ report.isFavourite ? '★' : '☆' }}
                 </button>
                 <h3>{{ reportTitle(report) }}</h3>
               </div>

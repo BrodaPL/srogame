@@ -40,39 +40,39 @@
         <div class="ship-stats">
           <div class="ship-stat">
             <span class="ship-stat__label">{{ 'encyclopedia.shared.stats.size' | t }}</span>
-            <span class="ship-stat__value">{{ ship.size }}</span>
+            <span class="ship-stat__value">{{ ship.size | gameNumber }}</span>
           </div>
           <div class="ship-stat">
             <span class="ship-stat__label">{{ 'encyclopedia.shared.stats.evasion' | t }}</span>
-            <span class="ship-stat__value">{{ ship.evasionChance * 100 }}%</span>
+            <span class="ship-stat__value">{{ ship.evasionChance * 100 | gameNumber }}%</span>
           </div>
           <div class="ship-stat">
             <span class="ship-stat__label">{{ 'encyclopedia.shared.stats.hull' | t }}</span>
-            <span class="ship-stat__value">{{ ship.hullPointsCapacity }}</span>
+            <span class="ship-stat__value">{{ ship.hullPointsCapacity | gameNumber }}</span>
           </div>
           <div class="ship-stat">
             <span class="ship-stat__label">{{ 'encyclopedia.shared.stats.critical' | t }}</span>
-            <span class="ship-stat__value">{{ ship.criticalThreshold }}%</span>
+            <span class="ship-stat__value">{{ ship.criticalThreshold | gameNumber }}%</span>
           </div>
           <div class="ship-stat">
             <span class="ship-stat__label">{{ 'encyclopedia.shared.stats.shield' | t }}</span>
-            <span class="ship-stat__value">{{ ship.shieldCapacity }}</span>
+            <span class="ship-stat__value">{{ ship.shieldCapacity | gameNumber }}</span>
           </div>
           <div class="ship-stat">
             <span class="ship-stat__label">{{ 'encyclopedia.shared.stats.armor' | t }}</span>
-            <span class="ship-stat__value">{{ ship.armor }}</span>
+            <span class="ship-stat__value">{{ ship.armor | gameNumber }}</span>
           </div>
           <div class="ship-stat">
             <span class="ship-stat__label">{{ 'encyclopedia.shared.stats.cargo' | t }}</span>
-            <span class="ship-stat__value">{{ ship.cargoCapacity }}</span>
+            <span class="ship-stat__value">{{ ship.cargoCapacity | gameNumber }}</span>
           </div>
           <div class="ship-stat">
             <span class="ship-stat__label">{{ 'encyclopedia.shared.stats.hangar' | t }}</span>
-            <span class="ship-stat__value">{{ ship.hangarCapacity }}</span>
+            <span class="ship-stat__value">{{ ship.hangarCapacity | gameNumber }}</span>
           </div>
           <div class="ship-stat" *ngIf="ship.canJump; else noJump">
             <span class="ship-stat__label">{{ 'encyclopedia.shared.stats.jumpCost' | t }}</span>
-            <span class="ship-stat__value">{{ ship.jumpCost }}</span>
+            <span class="ship-stat__value">{{ ship.jumpCost | gameNumber }}</span>
           </div>
           <ng-template #noJump>
             <div class="ship-stat">
@@ -87,7 +87,7 @@
           <ul class="weapon-list" *ngIf="ship.weapons.length > 0; else noWeapons">
             <li class="weapon-item" *ngFor="let weapon of ship.weapons">
               <span class="weapon-chip">{{ weapon.type }}</span>
-              <span class="weapon-meta">{{ weapon.dmg }} dmg</span>
+              <span class="weapon-meta">{{ weapon.dmg | gameNumber }} dmg</span>
               <span class="weapon-meta">{{ weapon.shots }} shots</span>
             </li>
           </ul>
@@ -126,15 +126,15 @@
           <div class="cost-row">
             <span class="cost-chip">
               <img class="cost-icon" src="images/icons/normal/metal.png" [alt]="'encyclopedia.shared.resources.metal' | t" />
-              {{ ship.cost.metal }}
+              {{ ship.cost.metal | gameNumber }}
             </span>
             <span class="cost-chip cost-chip--crystal">
               <img class="cost-icon" src="images/icons/normal/crystal.png" [alt]="'encyclopedia.shared.resources.crystal' | t" />
-              {{ ship.cost.crystal }}
+              {{ ship.cost.crystal | gameNumber }}
             </span>
             <span class="cost-chip cost-chip--deuterium">
               <img class="cost-icon" src="images/icons/normal/deuter.png" [alt]="'encyclopedia.shared.resources.deuterium' | t" />
-              {{ ship.cost.deuterium }}
+              {{ ship.cost.deuterium | gameNumber }}
             </span>
           </div>
         </div>

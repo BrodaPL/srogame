@@ -25,6 +25,20 @@ const order = {
 };
 
 describe('UI investment previews', () => {
+  it('distinguishes an affordable unit awaiting quantity from a blocked order', () => {
+    const empty = { ...order, amount: null };
+    expect(shipyardPreview(i18n, empty)).toMatchObject({ enabled: false, available: true });
+    for (const blocked of [
+      { exceedsDepot: true }, { full: true }, { busy: true }, { hasShipyard: false },
+      { unitCost: new ResourcesPack(91, 20, 0) },
+      { requirements: [{ label: 'Lab', isMet: false }] },
+    ]) {
+      expect(shipyardPreview(i18n, { ...empty, ...blocked })).toMatchObject({
+        enabled: false, available: false,
+      });
+    }
+  });
+
   it('uses the entire batch for payment, time and shortages without modifying stock', () => {
     const ready = shipyardPreview(i18n, order);
     expect(ready.enabled).toBe(true);

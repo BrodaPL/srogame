@@ -1048,6 +1048,20 @@ export type PlayerMailMessageDto = {
   senderPlayerName: string | null;
 };
 
+export type KnownPlanetDto = {
+  coordinates: ClientCoordinates;
+  name: string;
+  system: string;
+  type: PlanetType;
+  owned: boolean;
+  unoccupied: boolean;
+  owner: string | null;
+  turn: number;
+  size: number;
+  difficulty: number;
+  parameters: PlanetaryParametersDto;
+};
+
 export type ClientPlanetDto = {
   coordinates: ClientCoordinates;
   basicInfo: {
@@ -1070,6 +1084,7 @@ export type ClientPlanetDto = {
     resources: ResourcesPackDto;
     buildingsLevels: BuildingLevelEntry[];
     buildingsCurrentPowerConsumption: BuildingPowerConsumptionEntry[];
+    droneIndustryPercent?: number;
     fusionReactorStage?: FusionReactorStageEntry | null;
     buildingsCurrentStructuralPoints: BuildingStructuralPointsEntry[];
     defences: ManyDefencesDto;

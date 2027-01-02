@@ -1,4 +1,4 @@
-export type RepairDroneProductionAssignment = 'industry' | 'shipyard' | 'idle';
+export type RepairDroneProductionAssignment = 'industry' | 'shipyard' | 'split' | 'idle';
 
 export type RepairDroneProductionRouting = {
   basePower: number;
@@ -32,6 +32,7 @@ export function calculateRepairDroneProductionBasePower(options: {
 export function routeRepairDroneProduction(
   basePower: number,
   options: {
+    droneIndustryPercent?: number;
     hasBuildingQueueWork: boolean;
     hasShipyardQueueWork: boolean;
   }
@@ -43,6 +44,19 @@ export function routeRepairDroneProduction(
       assignedTo: 'idle',
       droneIndustryPower: 0,
       droneShipyardPower: 0
+    };
+  }
+
+  if (options.hasBuildingQueueWork && options.hasShipyardQueueWork) {
+    // Split the effective whole power once, preserving the total even for odd amounts.
+    const percent = options.droneIndustryPercent ?? 100;
+    const share = Number.isFinite(percent) ? Math.min(100, Math.max(0, percent)) : 100;
+    const industry = Math.round(normalizedBasePower * share / 100);
+    return {
+      basePower: normalizedBasePower,
+      assignedTo: industry === 0 ? 'shipyard' : industry === normalizedBasePower ? 'industry' : 'split',
+      droneIndustryPower: industry,
+      droneShipyardPower: normalizedBasePower - industry
     };
   }
 

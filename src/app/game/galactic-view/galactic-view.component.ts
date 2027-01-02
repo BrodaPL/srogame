@@ -1,3 +1,5 @@
+import { KnownPlanetsComponent } from './known-planets.component';
+import type { KnownPlanetDto } from '../../models/game-api-types';
 import {
   ChangeDetectorRef,
   Component,
@@ -116,6 +118,7 @@ type SensorPhalanxOriginOption = {
     MiniPlanetPreviewComponent,
     SpySolarSystemDialogComponent,
     FormsModule,
+    KnownPlanetsComponent,
     TooltipDirective,
     I18nPipe,
   ],
@@ -256,6 +259,29 @@ export class GalacticViewComponent implements OnInit {
     this.isSyncingScroll = true;
     top.scrollLeft = bottom.scrollLeft;
     this.isSyncingScroll = false;
+  }
+
+  protected showKnown = false;
+
+  protected showMap(): void {
+    this.showKnown = false;
+    this.syncScrollbars();
+  }
+
+  protected focusKnownPlanet(planet: KnownPlanetDto): void {
+    const { x, y, z } = planet.coordinates;
+    const cell = this.grid[y]?.[x];
+    if (!cell) return;
+    this.showMap();
+    this.selectCell(cell, {
+      focusPlanetZ: z,
+      onSettled: () => requestAnimationFrame(() => {
+        this.bottomScrollRef?.nativeElement.querySelector('.galaxy-cell--selected')
+          ?.scrollIntoView({ block: 'nearest', inline: 'center' });
+        document.querySelector('.star-system-preview__planet-slot--highlighted')
+          ?.scrollIntoView({ block: 'nearest' });
+      }),
+    });
   }
 
   protected onCellClick(cell: GalacticCellVm): void {

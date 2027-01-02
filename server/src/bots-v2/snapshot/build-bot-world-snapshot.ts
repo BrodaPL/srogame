@@ -34,10 +34,7 @@ import { resolveInfrastructureDamageSummary } from '../infrastructure-damage.js'
 import { buildFleetPlan, type ShipCounts } from '../fleet-composition.js';
 import { estimateShipCountsAntiFleetStrength } from '../ship-payload-planning.js';
 import type { EspionageReportData } from '../../../../src/app/models/reports/espionage-report-data.ts';
-import {
-  resolveEnglishRuntimeText,
-  resolveEnglishRuntimeTextBlock,
-} from '../../../../src/app/i18n/english-runtime-text.utils.ts';
+import * as englishRuntimeTextModule from '../../../../src/app/i18n/english-runtime-text.utils.js';
 import {
   BUILDING_BLUEPRINTS,
   DEFENCE_BLUEPRINTS,
@@ -50,6 +47,7 @@ import {
 } from '../../game-commands/command-helpers.js';
 import { resolveModule } from '../../esm-module.js';
 
+const { resolveEnglishRuntimeText, resolveEnglishRuntimeTextBlock } = resolveModule(englishRuntimeTextModule);
 const { BuildingType } = resolveModule(buildingTypeModule) as typeof import('../../../../src/app/models/enums/building-type.js');
 const { DefenceType } = resolveModule(defenceTypeModule) as typeof import('../../../../src/app/models/enums/defence-type.js');
 const { FleetMissionType } = resolveModule(fleetMissionTypeModule) as typeof import('../../../../src/app/models/enums/fleet-mission-type.js');
@@ -266,6 +264,7 @@ function buildPlanetSnapshot(
       energyEfficiency
     }),
     {
+      droneIndustryPercent: planet.rBDSFTQ.droneIndustryPercent,
       hasBuildingQueueWork: planet.rBDSFTQ.buildingQueue.length > 0,
       hasShipyardQueueWork: planet.rBDSFTQ.shipyardQueue.length > 0
     }
